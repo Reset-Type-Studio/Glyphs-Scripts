@@ -1,117 +1,294 @@
 # MenuTitle: 📐 Perpendicular Guides
 # -*- coding: utf-8 -*-
-# Version: 1.5
-# Description: Adds perpendicular guides to selected nodes and center guides to selected components.
+# Version: 1.7
+# Description: Adds perpendicular guides to selected segments and nodes, and center guides to selected components.
 # Author: Fernando Díaz (Reset Type Studio) with help from AI.
 
-from GlyphsApp import GSGuideLine
-from math import atan2, degrees, radians
+from math import atan2, degrees, hypot
+from GlyphsApp import Glyphs, Message, OFFCURVE, QCURVE
 
-def bezier_point(t, p0, p1, p2, p3):
-    """Calculates a point on a cubic Bezier curve for a given t (0 to 1)."""
-    x = (1 - t) ** 3 * p0.x + 3 * (1 - t) ** 2 * t * p1.x + 3 * (1 - t) * t ** 2 * p2.x + t ** 3 * p3.x
-    y = (1 - t) ** 3 * p0.y + 3 * (1 - t) ** 2 * t * p1.y + 3 * (1 - t) * t ** 2 * p2.y + t ** 3 * p3.y
-    return (x, y)
+try:
+    from GlyphsApp import GSGuide
+except ImportError:  # Older name of the class
+    from GlyphsApp import GSGuideLine as GSGuide
 
-def calculate_midpoint(nodes):
-    """
-    Calculate the geometric midpoint of the selected nodes.
-    """
-    x_coords = [node.x for node in nodes]
-    y_coords = [node.y for node in nodes]
-    return (sum(x_coords) / len(nodes), sum(y_coords) / len(nodes))
+# =============================
+# Constants Section
+# =============================
 
-def calculate_tangent_for_path(nodes):
-    """
-    Calculate the tangent at the midpoint for any number of selected points.
-    Uses a better method for handling Bézier curves.
-    """
-    if len(nodes) == 2:
-        # Straight segment
-        dx = nodes[1].x - nodes[0].x
-        dy = nodes[1].y - nodes[0].y
+STR_TITLE = "Perpendicular Guides"
+INT_POSITION_DECIMALS = 1  # Decimals kept in the guide position
+INT_ANGLE_DECIMALS = 2  # Decimals kept in the guide angle
+FLT_POSITION_TOLERANCE = 0.1  # Two guides closer than this are the same guide
+FLT_ANGLE_TOLERANCE = 0.01
+FLT_EPSILON = 0.001  # Shorter than this is no direction at all
+
+# =============================
+# Functions Section
+# =============================
+
+# ----- Geometry -----
+# A point is an (x, y) tuple. A tangent is a (dx, dy) direction, or None if there is none.
+
+def getPoint(thisNode):
+    """Position of a node as an (x, y) tuple."""
+    return (float(thisNode.position.x), float(thisNode.position.y))
+
+def getDirection(pointFrom, pointTo):
+    """Direction between two points, or None if they are in the same place."""
+    fltDx, fltDy = pointTo[0] - pointFrom[0], pointTo[1] - pointFrom[1]
+    return (fltDx, fltDy) if hypot(fltDx, fltDy) > FLT_EPSILON else None
+
+def getMiddle(pointA, pointB):
+    """Point halfway between two points."""
+    return ((pointA[0] + pointB[0]) / 2, (pointA[1] + pointB[1]) / 2)
+
+def evaluateSegment(listPoints, boolQuadratic=False):
+    """Middle point of a segment and the tangent of the path there.
+    listPoints holds the start node, the handles (if any) and the end node."""
+    pointStart, pointEnd = listPoints[0], listPoints[-1]
+    listHandles = listPoints[1:-1]
+
+    if not listHandles:
+        # Straight line
+        pointMiddle = getMiddle(pointStart, pointEnd)
+        tangent = getDirection(pointStart, pointEnd)
+
+    elif len(listHandles) == 2 and not boolQuadratic:
+        # Cubic curve at t = 0.5
+        pointA, pointB = listHandles
+        pointMiddle = (
+            (pointStart[0] + 3 * pointA[0] + 3 * pointB[0] + pointEnd[0]) / 8,
+            (pointStart[1] + 3 * pointA[1] + 3 * pointB[1] + pointEnd[1]) / 8,
+        )
+        tangent = getDirection((pointStart[0] + pointA[0], pointStart[1] + pointA[1]), (pointB[0] + pointEnd[0], pointB[1] + pointEnd[1]))
+
     else:
-        # If more than two points, assume it's a Bézier segment
-        mid_x, mid_y = calculate_midpoint(nodes)
-        
-        # Find closest node to midpoint
-        closest_node = min(nodes, key=lambda node: (node.x - mid_x) ** 2 + (node.y - mid_y) ** 2)
-        
-        # Find next closest node (ensuring it's not the same node)
-        other_nodes = [node for node in nodes if node != closest_node]
-        next_closest_node = min(other_nodes, key=lambda node: (node.x - mid_x) ** 2 + (node.y - mid_y) ** 2)
-        
-        dx = next_closest_node.x - closest_node.x
-        dy = next_closest_node.y - closest_node.y
+        # Quadratic (TrueType) curve: between two handles in a row there is an implied node
+        listQuads = []
+        pointFrom = pointStart
+        for intIndex, pointHandle in enumerate(listHandles):
+            pointTo = pointEnd if intIndex == len(listHandles) - 1 else getMiddle(pointHandle, listHandles[intIndex + 1])
+            listQuads.append((pointFrom, pointHandle, pointTo))
+            pointFrom = pointTo
+        intHalf = len(listQuads) // 2
+        if len(listQuads) % 2:
+            # The middle piece at t = 0.5
+            pointA, pointB, pointC = listQuads[intHalf]
+            pointMiddle = ((pointA[0] + 2 * pointB[0] + pointC[0]) / 4, (pointA[1] + 2 * pointB[1] + pointC[1]) / 4)
+            tangent = getDirection(pointA, pointC)
+        else:
+            # The implied node between the two middle pieces
+            pointMiddle = listQuads[intHalf][0]
+            tangent = getDirection(listHandles[intHalf - 1], listHandles[intHalf])
 
-    return dx, dy
+    if tangent is None:
+        tangent = getDirection(pointStart, pointEnd)  # Collapsed handles: use the line between the nodes
+    return pointMiddle, tangent
 
-def create_perpendicular_guide(layer, selected_nodes):
-    """
-    Creates a perpendicular guide based on selected nodes.
-    """
-    if len(selected_nodes) < 2:
-        print("Please select at least two points.")
+def findNeighbour(listNodes, intIndex, intStep, boolClosed):
+    """Closest point before (intStep -1) or after (intStep 1) a node that is not on top of it."""
+    pointNode = getPoint(listNodes[intIndex])
+    intCount = len(listNodes)
+    for intDistance in range(1, intCount):
+        intOther = intIndex + intStep * intDistance
+        if boolClosed:
+            intOther %= intCount
+        elif intOther < 0 or intOther >= intCount:
+            return None  # End of an open path
+        pointOther = getPoint(listNodes[intOther])
+        if getDirection(pointNode, pointOther) is not None:
+            return pointOther
+    return None
+
+def evaluateNode(listNodes, intIndex, boolClosed):
+    """Tangent of the path at a node. At a corner it is the average of both sides."""
+    pointNode = getPoint(listNodes[intIndex])
+    pointBefore = findNeighbour(listNodes, intIndex, -1, boolClosed)
+    pointAfter = findNeighbour(listNodes, intIndex, 1, boolClosed)
+
+    listUnitDirections = []
+    for pointFrom, pointTo in ((pointBefore, pointNode), (pointNode, pointAfter)):
+        if pointFrom is None or pointTo is None:
+            continue
+        fltDx, fltDy = pointTo[0] - pointFrom[0], pointTo[1] - pointFrom[1]
+        fltLength = hypot(fltDx, fltDy)
+        listUnitDirections.append((fltDx / fltLength, fltDy / fltLength))
+
+    if not listUnitDirections:
+        return None
+    fltDx = sum(direction[0] for direction in listUnitDirections)
+    fltDy = sum(direction[1] for direction in listUnitDirections)
+    if hypot(fltDx, fltDy) <= FLT_EPSILON:
+        return listUnitDirections[0]  # The path turns back on itself
+    return (fltDx, fltDy)
+
+# ----- Reading the selection -----
+
+def collectSegments(listNodes, boolClosed):
+    """List the segments of a path. Each one is the list of node indexes from its start node to its end node."""
+    intCount = len(listNodes)
+    listSegments = []
+    if intCount < 2:
+        return listSegments
+    for intIndex, thisNode in enumerate(listNodes):
+        if thisNode.type == OFFCURVE:
+            continue
+        if not boolClosed and intIndex == 0:
+            continue  # The first node of an open path ends no segment
+        listIndexes = [intIndex]
+        for intDistance in range(1, intCount + 1):
+            intOther = (intIndex - intDistance) % intCount
+            listIndexes.insert(0, intOther)
+            if listNodes[intOther].type != OFFCURVE:
+                break
+        listSegments.append(listIndexes)
+    return listSegments
+
+def collectPathGuides(thisPath):
+    """Find what is selected in a path.
+    Returns the (point, tangent) of each selected segment and the node indexes selected on their own."""
+    listNodes = list(thisPath.nodes)
+    boolClosed = bool(thisPath.closed)
+    listSegmentResults = []
+    setNodesInSegments = set()
+
+    for listIndexes in collectSegments(listNodes, boolClosed):
+        intStart, intEnd = listIndexes[0], listIndexes[-1]
+        boolStart, boolEnd = listNodes[intStart].selected, listNodes[intEnd].selected
+        boolHandles = any(listNodes[intHandle].selected for intHandle in listIndexes[1:-1])
+        # A segment is selected with both of its nodes, or with just its handles
+        if (boolStart and boolEnd) or (boolHandles and not boolStart and not boolEnd):
+            boolQuadratic = listNodes[intEnd].type == QCURVE
+            listSegmentResults.append(evaluateSegment([getPoint(listNodes[intNode]) for intNode in listIndexes], boolQuadratic))
+            if boolStart and boolEnd:
+                setNodesInSegments.update((intStart, intEnd))
+
+    listLooseIndexes = [
+        intIndex for intIndex, thisNode in enumerate(listNodes)
+        if thisNode.selected and thisNode.type != OFFCURVE and intIndex not in setNodesInSegments
+    ]
+    return listNodes, boolClosed, listSegmentResults, listLooseIndexes
+
+def getItalicAngle(thisLayer):
+    """Italic angle of the master the layer belongs to (0 if upright)."""
+    try:
+        return float(thisLayer.master.italicAngle or 0)
+    except Exception:
+        return 0.0
+
+def collectGuides(thisLayer):
+    """Work out the guides for the current selection. Returns a list of (point, angle) and whether anything was selected."""
+    listResults = []  # (point, tangent) pairs: the guide goes through the point, across the tangent
+    listLooseNodes = []  # (nodes of the path, closed, index) of nodes selected on their own
+    boolSegments = False
+
+    for thisPath in thisLayer.paths:
+        listNodes, boolClosed, listSegmentResults, listLooseIndexes = collectPathGuides(thisPath)
+        if listSegmentResults:
+            boolSegments = True
+            listResults.extend(listSegmentResults)
+        listLooseNodes.extend((listNodes, boolClosed, intIndex) for intIndex in listLooseIndexes)
+
+    if len(listLooseNodes) == 2 and not boolSegments:
+        # Just two nodes that are not neighbours: the guide crosses the line between them, at its middle
+        pointA = getPoint(listLooseNodes[0][0][listLooseNodes[0][2]])
+        pointB = getPoint(listLooseNodes[1][0][listLooseNodes[1][2]])
+        listResults.append((getMiddle(pointA, pointB), getDirection(pointA, pointB)))
+    else:
+        # Nodes on their own: the guide crosses the path at the node
+        for listNodes, boolClosed, intIndex in listLooseNodes:
+            listResults.append((getPoint(listNodes[intIndex]), evaluateNode(listNodes, intIndex, boolClosed)))
+
+    listGuides = [
+        (point, degrees(atan2(tangent[1], tangent[0])) + 90)
+        for point, tangent in listResults if tangent is not None
+    ]
+
+    # Selected components: a horizontal and a vertical guide through the center.
+    # In an italic master the vertical one leans with the italic angle.
+    listComponents = [thisComponent for thisComponent in thisLayer.components if thisComponent.selected]
+    fltVerticalAngle = 90 - getItalicAngle(thisLayer)
+    for thisComponent in listComponents:
+        thisBounds = thisComponent.bounds
+        pointCenter = (
+            thisBounds.origin.x + thisBounds.size.width / 2,
+            thisBounds.origin.y + thisBounds.size.height / 2,
+        )
+        listGuides.append((pointCenter, 0))
+        listGuides.append((pointCenter, fltVerticalAngle))
+
+    boolSomethingSelected = bool(listResults or listComponents)
+    return listGuides, boolSomethingSelected
+
+# ----- Adding the guides -----
+
+def cleanAngle(fltAngle):
+    """Angle between 0° and 180°: a guide has no front or back."""
+    fltAngle = round(fltAngle % 180, INT_ANGLE_DECIMALS)
+    return 0.0 if fltAngle >= 180 else fltAngle
+
+def guideExists(thisLayer, point, fltAngle):
+    """True if the layer already has a guide at that position and angle."""
+    for thisGuide in thisLayer.guides:
+        if abs(thisGuide.position.x - point[0]) > FLT_POSITION_TOLERANCE or abs(thisGuide.position.y - point[1]) > FLT_POSITION_TOLERANCE:
+            continue
+        fltDifference = abs(cleanAngle(thisGuide.angle) - fltAngle)
+        if min(fltDifference, 180 - fltDifference) <= FLT_ANGLE_TOLERANCE:
+            return True
+    return False
+
+def addGuide(thisLayer, point, fltAngle):
+    """Add a guide to the layer. Returns False if the same guide was already there."""
+    point = (round(point[0], INT_POSITION_DECIMALS), round(point[1], INT_POSITION_DECIMALS))
+    fltAngle = cleanAngle(fltAngle)
+    if guideExists(thisLayer, point, fltAngle):
+        return False
+    thisGuide = GSGuide()
+    thisGuide.position = point
+    thisGuide.angle = fltAngle
+    thisLayer.guides.append(thisGuide)
+    return True
+
+# =============================
+# Main Execution
+# =============================
+
+def executeMainScript():
+    """Add the guides for the current selection of the current layer."""
+    thisFont = Glyphs.font
+    if not thisFont:
+        Message("Please open a font and try again.", STR_TITLE)
         return
 
-    mid_x, mid_y = calculate_midpoint(selected_nodes)
-    dx, dy = calculate_tangent_for_path(selected_nodes)
-    angle = atan2(dy, dx)
-    perp_angle = angle + radians(90)
+    listLayers = thisFont.selectedLayers
+    if not listLayers:
+        Message("Open a glyph in Edit view and select nodes or components.", STR_TITLE)
+        return
+    thisLayer = listLayers[0]
 
-    guide = GSGuideLine()
-    guide.position = (mid_x, mid_y)
-    guide.angle = degrees(perp_angle)
-    layer.guides.append(guide)
-    print(f"Added perpendicular guide at ({mid_x}, {mid_y}) with angle {degrees(perp_angle)}°.")
+    listGuides, boolSomethingSelected = collectGuides(thisLayer)
+    if not boolSomethingSelected:
+        Message("Select a segment, one or more nodes, or components.", STR_TITLE)
+        return
+    if not listGuides:
+        Message("The selected nodes are on top of each other: there is no direction to cross.", STR_TITLE)
+        return
 
-def create_guides_for_components(layer, selected_components):
-    """
-    Creates two guides (horizontal and vertical) at the center of selected components.
-    """
-    for component in selected_components:
-        # Get the bounds of the component
-        bounds = component.bounds
-        comp_x = bounds.origin.x + bounds.size.width / 2
-        comp_y = bounds.origin.y + bounds.size.height / 2
+    # One undo step for all the guides
+    thisGlyph = thisLayer.parent
+    intAdded = 0
+    thisGlyph.beginUndo()
+    try:
+        for point, fltAngle in listGuides:
+            if addGuide(thisLayer, point, fltAngle):
+                intAdded += 1
+    finally:
+        thisGlyph.endUndo()
 
-        # Horizontal guide
-        horizontal_guide = GSGuideLine()
-        horizontal_guide.position = (comp_x, comp_y)
-        horizontal_guide.angle = 0  # Horizontal
-        layer.guides.append(horizontal_guide)
+    if intAdded == 0:
+        Message("These guides are already in the layer.", STR_TITLE)
+        return
+    print(f"{STR_TITLE}: added {intAdded} {'guide' if intAdded == 1 else 'guides'} to {thisGlyph.name} ({thisLayer.name}).")
 
-        # Vertical guide
-        vertical_guide = GSGuideLine()
-        vertical_guide.position = (comp_x, comp_y)
-        vertical_guide.angle = 90  # Vertical
-        layer.guides.append(vertical_guide)
-
-        print(f"Added horizontal and vertical guides at center ({comp_x}, {comp_y}) for component.")
-
-# Main script
-font = Glyphs.font
-selected_layer = font.selectedLayers[0]
-
-# Gather all selected nodes and components
-selected_nodes = []
-selected_components = []
-
-for path in selected_layer.paths:
-    for node in path.nodes:
-        if node.selected:
-            selected_nodes.append(node)
-
-for component in selected_layer.components:
-    if component.selected:
-        selected_components.append(component)
-
-# Handle guides creation
-if selected_nodes:
-    create_perpendicular_guide(selected_layer, selected_nodes)
-
-if selected_components:
-    create_guides_for_components(selected_layer, selected_components)
-
-if not selected_nodes and not selected_components:
-    print("Please select path nodes or components.")
+executeMainScript()
