@@ -1,17 +1,20 @@
 # MenuTitle: ⛓️‍💥 Decompose Specific Components (all masters)
 # -*- coding: utf-8 -*-
-# Version: 1.4
+# Version: 1.5
 # Description: Decomposes only the specified component (and nested components) in all masters.
 # Author: Fernando Díaz (Reset Type Studio) with help from AI.
+# Copyright © 2025–2026 Fernando Díaz & Reset Type Studio. All rights reserved.
+# Free to use. Not to be modified or sold. See LICENSE.txt.
 
-from GlyphsApp import Glyphs
+import objc
+from GlyphsApp import Glyphs, GSComponent
 from vanilla import Window, EditText, Button, TextBox
 
 class SmartDecomposeComponentsUI:
     """Vanilla UI for decomposing a selected component and its nested components inside the glyph."""
 
     def __init__(self):
-        self.w = Window((320, 180), "Smart Component Swapper", minSize=(320, 180), maxSize=(320, 180))
+        self.w = Window((320, 180), "Decompose Specific Components", minSize=(320, 180), maxSize=(320, 180))
 
         # UI Elements
         self.w.label = TextBox((10, 10, -10, 20), "Component to Decompose:")
@@ -23,15 +26,14 @@ class SmartDecomposeComponentsUI:
         self.w.open()
         self.w.makeKey()  # Ensures the window stays on top
 
-    def get_nested_components(self, font, component_name):
-        """Returns a set of all nested components inside the given component."""
-        nested_components = set()
-        component_glyph = font.glyphs[component_name]
-        if component_glyph:
-            for layer in component_glyph.layers:
-                for sub_component in layer.components:
-                    nested_components.add(sub_component.name)
-        return nested_components
+    def decompose_with_nested(self, layer, component):
+        """Decomposes a component, and then the components that came out of it, at any depth."""
+        shapes_before = list(layer.shapes)
+        ids_before = {objc.pyobjc_id(shape) for shape in shapes_before}
+        layer.decomposeComponent_(component)
+        for shape in list(layer.shapes):
+            if isinstance(shape, GSComponent) and objc.pyobjc_id(shape) not in ids_before:
+                self.decompose_with_nested(layer, shape)
 
     def decompose_smart(self, font, component_to_decompose):
         """Decomposes the specified component and its nested components inside the glyph, keeping all others intact."""
@@ -54,29 +56,15 @@ class SmartDecomposeComponentsUI:
             print(f"Error: Component '{component_to_decompose}' does not exist in the font.")
             return
 
-        # **Find nested components inside the component_to_decompose**
-        nested_components = self.get_nested_components(font, component_to_decompose)
-
         found = False
         for thisMaster in font.masters:
             for thisGlyph in selected_glyphs:
                 thisLayer = thisGlyph.layers[thisMaster.id]
-
-                # **Step 1: Decompose the main component (component_to_decompose)**
-                for i in reversed(range(len(thisLayer.components))):  # Reverse to avoid index errors
-                    thisComponent = thisLayer.components[i]
+                for thisComponent in list(thisLayer.components):
                     if thisComponent.name == component_to_decompose:
-                        thisLayer.decomposeComponent_(thisComponent)
+                        self.decompose_with_nested(thisLayer, thisComponent)
                         found = True
-                        print(f"✔ Decomposed '{thisComponent.name}' in '{thisGlyph.name}' ({thisMaster.name})")
-
-                # **Step 2: If that component had nested components, decompose them inside the glyph**
-                for i in reversed(range(len(thisLayer.components))):  
-                    thisComponent = thisLayer.components[i]
-                    if thisComponent.name in nested_components:
-                        thisLayer.decomposeComponent_(thisComponent)
-                        found = True
-                        print(f"✔ Decomposed nested '{thisComponent.name}' in '{thisGlyph.name}' ({thisMaster.name})")
+                        print(f"✔ Decomposed '{component_to_decompose}' in '{thisGlyph.name}' ({thisMaster.name})")
 
         if found:
             Glyphs.redraw()

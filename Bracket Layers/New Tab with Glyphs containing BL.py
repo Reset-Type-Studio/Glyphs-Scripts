@@ -1,16 +1,18 @@
 # MenuTitle: 🖥️ New Tab with Glyphs containing Bracket Layers
 # -*- coding: utf-8 -*-
-# Version: 1.4
+# Version: 1.5
 # Description: Opens a new tab with glyphs containing bracket layers, followed by glyphs using these as components.
 # Author: Fernando Díaz (Reset Type Studio) with help from AI.
+# Copyright © 2025–2026 Fernando Díaz & Reset Type Studio. All rights reserved.
+# Free to use. Not to be modified or sold. See LICENSE.txt.
 
 from GlyphsApp import *
 from collections import deque, defaultdict
 
 
 def checkBracketLayers(thisGlyph):
-    """Check if a glyph has any bracket layers efficiently."""
-    return any("[" in thisLayer.name and "]" in thisLayer.name for thisLayer in thisGlyph.layers)
+    """Check if a glyph has any bracket layers, by their axis rules: any backup layer can have brackets in its name."""
+    return any(thisLayer.attributes["axisRules"] for thisLayer in thisGlyph.layers)
 
 
 def collectBracketLayerGlyphs(thisFont):
@@ -50,7 +52,7 @@ def openBracketLayerGlyphs():
     """Opens a new tab in Glyphs with bracket-layered glyphs and their components."""
     thisFont = Glyphs.font
     if not thisFont:
-        print("--- ERROR: No font is open. Please open a font and try again.")
+        Message("Please open a font first.", "No font open")
         return
 
     # Find bracket-layered glyphs and build the component dependency map
@@ -58,22 +60,19 @@ def openBracketLayerGlyphs():
     dictGlyphToComponents = createComponentMapping(thisFont)
 
     # Find all components that reference bracket-layered glyphs (including nested)
-    setComponentGlyphs = identifyAffectedGlyphs(setBracketGlyphs, dictGlyphToComponents)
-
-    # Sort glyph names
-    listAllGlyphs = sorted(setBracketGlyphs) + sorted(setComponentGlyphs)
+    setComponentGlyphs = identifyAffectedGlyphs(setBracketGlyphs, dictGlyphToComponents) - setBracketGlyphs
 
     # Open a new tab if there are glyphs to show
-    if listAllGlyphs:
-        thisFont.newTab("Glyphs:\n/" + "/".join(setBracketGlyphs) + "\n\nComponents:\n/" + "/".join(setComponentGlyphs))
-    else:
-        print("No bracket-layered glyphs or components found.")
+    if not setBracketGlyphs:
+        Message("None of the glyphs in this font has bracket layers.", "No bracket layers found")
+        return
+
+    strTabText = "Glyphs:\n/" + "/".join(sorted(setBracketGlyphs))
+    if setComponentGlyphs:
+        strTabText += "\n\nComponents:\n/" + "/".join(sorted(setComponentGlyphs))
+    thisFont.newTab(strTabText)
 
 
 # Main Execution
 if __name__ == "__main__":
-    thisFont = Glyphs.font  
-    if not thisFont:
-        print("--- ERROR: No font is open. Please open a font and try again.")
-    else:
-        openBracketLayerGlyphs()
+    openBracketLayerGlyphs()

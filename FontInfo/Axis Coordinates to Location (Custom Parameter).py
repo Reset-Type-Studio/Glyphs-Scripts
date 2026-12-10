@@ -3,6 +3,8 @@
 # Version: 1.3
 # Description: Applies the "Axis Location" values as custom parameters to each master and instances.
 # Author: Fernando Díaz (Reset Type Studio) with help from AI.
+# Copyright © 2025–2026 Fernando Díaz & Reset Type Studio. All rights reserved.
+# Free to use. Not to be modified or sold. See LICENSE.txt.
 
 from GlyphsApp import Glyphs
 

@@ -1,8 +1,10 @@
 # MenuTitle: 💫 Bracket Layers → Alternate Glyphs (Switching Shapes Method)
 # -*- coding: utf-8 -*-
-# Version: 1.4
+# Version: 1.5
 # Description: Automates the creation of suffixed glyphs, their components, custom parameters, and feature code for the Alternate Glyphs method found in the Switching Shapes tutorial.
 # Author: Fernando Díaz (Reset Type Studio) with help from AI.
+# Copyright © 2025–2026 Fernando Díaz & Reset Type Studio. All rights reserved.
+# Free to use. Not to be modified or sold. See LICENSE.txt.
 
 from GlyphsApp import *
 import vanilla
@@ -23,6 +25,7 @@ INT_STATIC_INSTANCE = 0  # GSInstance.type of a static (non-variable) instance
 LIST_FEATURE_TAGS = ["rlig", "rvrn"]  # Features that receive the substitution code
 STR_FEATURE_BEGIN = "# BEGIN Alternate Glyphs (generated from bracket layers)"
 STR_FEATURE_END = "# END Alternate Glyphs"
+STR_USER_DATA = "com.resettype.BracketLayersToAlternates"  # On each alternate: the glyph and the condition it was made for
 
 # =============================
 # Functions Section
@@ -155,6 +158,24 @@ def conditionToText(thisCondition, listAxes):
         listParts.append(strText)
     return ", ".join(listParts)
 
+def textToCondition(strText, listAxes):
+    """Read back a condition written by conditionToText. Returns None if it is something else."""
+    dictAxisIndexes = {thisAxis.axisTag: intAxisIndex for intAxisIndex, thisAxis in enumerate(listAxes)}
+    listCondition = []
+    for strPart in strText.split(","):
+        listTokens = [strToken.strip() for strToken in strPart.split("<")]
+        listTagPositions = [intPosition for intPosition, strToken in enumerate(listTokens) if strToken in dictAxisIndexes]
+        if len(listTagPositions) != 1 or listTagPositions[0] > 1 or not 2 <= len(listTokens) <= listTagPositions[0] + 2:
+            return None
+        intTagPosition = listTagPositions[0]
+        try:
+            fltMin = round(float(listTokens[0]), 4) if intTagPosition == 1 else None
+            fltMax = round(float(listTokens[-1]), 4) if len(listTokens) > intTagPosition + 1 else None
+        except ValueError:
+            return None
+        listCondition.append((dictAxisIndexes[listTokens[intTagPosition]], fltMin, fltMax))
+    return tuple(sorted(listCondition, key=lambda thisRange: thisRange[0]))
+
 # ----- Analysing the font -----
 
 def collectOwnConditions(thisFont, listAxes):
@@ -206,17 +227,71 @@ def collectAllConditions(dictOwnConditions, dictComponents):
 
     return {strGlyphName: setConditions for strGlyphName, setConditions in dictAllConditions.items() if setConditions}
 
-def orderConditions(dictAllConditions):
+def collectEarlierAlternates(thisFont, listAxes):
+    """Find the alternates made by earlier runs.
+    Returns {(glyph name, condition): alternate name}, the names of the alternates this script created,
+    and the (glyph name, condition) pairs whose bracket layers it erased."""
+    dictEarlier = {}
+    setOwnAlternates = set()
+    setErased = set()
+
+    # Alternates carry the glyph and the condition they were made for (since version 1.5)
+    for thisGlyph in sorted(thisFont.glyphs, key=lambda thisGlyph: len(thisGlyph.name)):
+        thisRecord = thisGlyph.userData[STR_USER_DATA]
+        if not thisRecord:
+            continue
+        setOwnAlternates.add(thisGlyph.name)
+        thisCondition = textToCondition(str(thisRecord["condition"]), listAxes)
+        if thisCondition and thisFont.glyphs[thisRecord["source"]]:
+            thisKey = (str(thisRecord["source"]), thisCondition)
+            dictEarlier.setdefault(thisKey, thisGlyph.name)
+            if thisRecord["erased"]:
+                setErased.add(thisKey)
+
+    # For alternates of earlier versions, read the feature code
+    for thisFeature in thisFont.features:
+        strCode = thisFeature.code or ""
+        intBegin, intEnd = strCode.find(STR_FEATURE_BEGIN), strCode.find(STR_FEATURE_END)
+        if thisFeature.name not in LIST_FEATURE_TAGS:
+            continue
+        if intBegin != -1 and intEnd > intBegin:
+            strCode = strCode[intBegin:intEnd]
+        elif not isCodeFromOlderVersion(strCode):
+            continue
+        thisCondition = None
+        for strLine in strCode.splitlines():
+            strLine = strLine.strip().rstrip(";")
+            if strLine.startswith("condition "):
+                thisCondition = textToCondition(strLine[len("condition "):], listAxes)
+            elif strLine.startswith("sub ") and " by " in strLine and thisCondition:
+                strGlyphName, strAlternateName = [strName.strip() for strName in strLine[len("sub "):].split(" by ", 1)]
+                thisAlternate = thisFont.glyphs[strAlternateName]
+                if thisAlternate and thisFont.glyphs[strGlyphName]:
+                    dictEarlier.setdefault((strGlyphName, thisCondition), strAlternateName)
+                    if thisAlternate.color in (INT_MAIN_COLOR, INT_COMPONENT_COLOR):
+                        setOwnAlternates.add(strAlternateName)
+
+    return dictEarlier, setOwnAlternates, setErased
+
+def orderConditions(dictAllConditions, dictEarlierNumbers):
     """Return the conditions with the most specific ones first, and the suffix number of each.
-    The condition used by most glyphs gets the plain suffix, the next ones get 2, 3..."""
+    Conditions keep the number they got in an earlier run. Of the new ones, the condition used
+    by most glyphs gets the first free number: 1 is the plain suffix, the next ones get 2, 3..."""
     dictUsage = defaultdict(int)
     for setConditions in dictAllConditions.values():
         for thisCondition in setConditions:
             dictUsage[thisCondition] += 1
     listConditions = list(dictUsage)
 
+    dictSuffixNumber = {}
     listByUsage = sorted(listConditions, key=lambda thisCondition: (-dictUsage[thisCondition], conditionSortKey(thisCondition)))
-    dictSuffixNumber = {thisCondition: intIndex + 1 for intIndex, thisCondition in enumerate(listByUsage)}
+    for thisCondition in listByUsage:
+        intNumber = dictEarlierNumbers.get(thisCondition)
+        if intNumber and intNumber not in dictSuffixNumber.values():
+            dictSuffixNumber[thisCondition] = intNumber
+    for thisCondition in listByUsage:
+        if thisCondition not in dictSuffixNumber:
+            dictSuffixNumber[thisCondition] = next(intNumber for intNumber in range(1, len(listConditions) + len(dictSuffixNumber) + 2) if intNumber not in dictSuffixNumber.values())
 
     def countImplied(thisCondition):
         return sum(1 for otherCondition in listConditions if otherCondition != thisCondition and conditionImplies(thisCondition, otherCondition))
@@ -459,8 +534,12 @@ def showFinalReport(dictReport):
         listLines.append(f"· Added '{STR_RENAME_GLYPHS}' to the static instances inside a condition:")
         for strInstanceName, intSwitched in dictReport["listInstanceSummary"]:
             listLines.append(f"    {strInstanceName}: {str(intSwitched) + (' glyph switched' if intSwitched == 1 else ' glyphs switched') if intSwitched else 'no switch'}")
+    if dictReport["listKept"]:
+        listLines.append(f"· Kept from earlier runs, their bracket layers are already erased: {', '.join(dictReport['listKept'])}")
     if dictReport["boolEraseBrackets"]:
         listLines.append("· Erased existing bracket layers")
+        if dictReport["listNotErased"]:
+            listLines.append(f"  Not erased in {', '.join(dictReport['listNotErased'])}: a glyph with the name of the alternate was already in the font and this script did not make it")
     else:
         listLines.append("· Bracket layers kept: Glyphs still exports its own alternates from them, erase them before the final export")
 
@@ -498,6 +577,13 @@ def numberedSuffix(strSuffix, intNumber):
         return strSuffix
     return f"{strSuffix}_{intNumber}" if strSuffix[-1].isdigit() else f"{strSuffix}{intNumber}"
 
+def suffixNumber(strAlternateSuffix, strSuffix):
+    """Reverse of numberedSuffix: the number of a suffix, or None if it is not based on strSuffix."""
+    for intNumber in range(1, 100):
+        if numberedSuffix(strSuffix, intNumber) == strAlternateSuffix:
+            return intNumber
+    return None
+
 def executeMainScript(strSuffix, boolAddFeatures, boolAddCustomParams, boolEraseBrackets, boolOpenInNewTab):
     """Main function to execute the entire process of alternate glyph generation."""
     thisFont = Glyphs.font  # Ensure the font is accessed in the function scope
@@ -520,17 +606,47 @@ def executeMainScript(strSuffix, boolAddFeatures, boolAddCustomParams, boolErase
     reAlternateName = re.compile(re.escape(strSuffix) + r"(_?\d+)?$")
     dictAllConditions = {strGlyphName: setConditions for strGlyphName, setConditions in dictAllConditions.items() if not reAlternateName.search(strGlyphName)}
 
+    # Alternates of glyphs whose bracket layers were erased in an earlier run still have to be switched
+    # (but not those of a bracket layer that now has another condition)
+    dictEarlier, setOwnAlternates, setErased = collectEarlierAlternates(thisFont, listAxes)
+    dictKept = {}
+    for thisKey, strAlternateName in dictEarlier.items():
+        strGlyphName, thisCondition = thisKey
+        if strGlyphName not in dictAllConditions or (thisKey in setErased and thisCondition not in dictAllConditions[strGlyphName]):
+            dictKept[thisKey] = strAlternateName
+    dictPlannedConditions = defaultdict(set, {strGlyphName: set(setConditions) for strGlyphName, setConditions in dictAllConditions.items()})
+    for strGlyphName, thisCondition in dictKept:
+        dictPlannedConditions[strGlyphName].add(thisCondition)
+
     # Step 2: Decide the name of each alternate (one per glyph and condition)
-    listOrdered, dictSuffixNumber = orderConditions(dictAllConditions)
+    dictEarlierNumbers = {}
+    dictEarlierNames = {}
+    for (strGlyphName, thisCondition), strAlternateName in dictEarlier.items():
+        intNumber = suffixNumber(strAlternateName[len(strGlyphName):], strSuffix) if strAlternateName.startswith(strGlyphName) else None
+        if intNumber:
+            dictEarlierNumbers.setdefault(thisCondition, intNumber)
+            dictEarlierNames[(strGlyphName, thisCondition)] = strAlternateName
+    listOrdered, dictSuffixNumber = orderConditions(dictPlannedConditions, dictEarlierNumbers)
     dictSuffixes = {thisCondition: numberedSuffix(strSuffix, intNumber) for thisCondition, intNumber in dictSuffixNumber.items()}
-    listSuffixes = [dictSuffixes[thisCondition] for thisCondition in sorted(dictSuffixes, key=lambda thisCondition: dictSuffixNumber[thisCondition])]
-    dictPlan = {}
+    dictPlan = dict(dictKept)
     for strGlyphName, setConditions in dictAllConditions.items():
-        for thisCondition in setConditions:
-            dictPlan[(strGlyphName, thisCondition)] = strGlyphName + dictSuffixes[thisCondition]
+        # The alternates the glyph already has keep their names
+        setTaken = {strAlternateName for thisKey, strAlternateName in dictKept.items() if thisKey[0] == strGlyphName}
+        dictNames = {thisCondition: dictEarlierNames[(strGlyphName, thisCondition)] for thisCondition in setConditions if (strGlyphName, thisCondition) in dictEarlierNames}
+        for thisCondition in sorted(setConditions - set(dictNames), key=dictSuffixNumber.get):
+            intNumber = dictSuffixNumber[thisCondition]
+            while strGlyphName + numberedSuffix(strSuffix, intNumber) in setTaken | set(dictNames.values()):
+                intNumber += 1
+            dictNames[thisCondition] = strGlyphName + numberedSuffix(strSuffix, intNumber)
+        for thisCondition, strAlternateName in dictNames.items():
+            dictPlan[(strGlyphName, thisCondition)] = strAlternateName
+    listSuffixes = [dictSuffixes[thisCondition] for thisCondition in sorted(dictSuffixes, key=dictSuffixNumber.get)]
+    for (strGlyphName, thisCondition), strAlternateName in dictPlan.items():
+        if not any(strAlternateName.endswith(strUsedSuffix) for strUsedSuffix in listSuffixes):
+            listSuffixes.append(strAlternateName[len(strGlyphName):] if strAlternateName.startswith(strGlyphName + ".") else strAlternateName)
 
     listCreatedMain, listCreatedComponents, listSkipped = [], [], []
-    listLeftOut, listInstanceSummary = [], []
+    listLeftOut, listInstanceSummary, listNotErased = [], [], []
 
     thisFont.disableUpdateInterface()
     try:
@@ -543,13 +659,18 @@ def executeMainScript(strSuffix, boolAddFeatures, boolAddCustomParams, boolErase
                 if thisCondition not in dictAllConditions[strGlyphName]:
                     continue
                 strNewGlyphName = dictPlan[(strGlyphName, thisCondition)]
+                dictRecord = {"source": strGlyphName, "condition": conditionToText(thisCondition, listAxes), "erased": 0}
                 if thisFont.glyphs[strNewGlyphName]:
                     listSkipped.append(strNewGlyphName)
+                    if strNewGlyphName in setOwnAlternates:
+                        thisFont.glyphs[strNewGlyphName].userData[STR_USER_DATA] = dictRecord
                     continue
                 boolOwn = strGlyphName in dictOwnConditions
                 listApplicable = [otherCondition for otherCondition in listOrdered if otherCondition == thisCondition or conditionImplies(thisCondition, otherCondition)]
                 listApplicable.sort(key=lambda otherCondition: otherCondition != thisCondition)  # The condition itself first
-                createAlternateGlyph(thisFont, thisSourceGlyph, strNewGlyphName, listApplicable, dictPlan, listAxes, INT_MAIN_COLOR if boolOwn else INT_COMPONENT_COLOR)
+                thisNewGlyph = createAlternateGlyph(thisFont, thisSourceGlyph, strNewGlyphName, listApplicable, dictPlan, listAxes, INT_MAIN_COLOR if boolOwn else INT_COMPONENT_COLOR)
+                thisNewGlyph.userData[STR_USER_DATA] = dictRecord
+                setOwnAlternates.add(strNewGlyphName)
                 (listCreatedMain if boolOwn else listCreatedComponents).append(strNewGlyphName)
 
         # Step 4: Generate feature code if required
@@ -562,9 +683,22 @@ def executeMainScript(strSuffix, boolAddFeatures, boolAddCustomParams, boolErase
         if boolAddCustomParams:
             listInstanceSummary = addCustomParametersToInstances(thisFont, dictPlan, listOrdered, listSuffixes)
 
-        # Step 6: Erase bracket layers from original glyphs if enabled
+        # Step 6: Erase bracket layers from original glyphs if enabled, but only where this script made the alternates:
+        # if there was another glyph with that name, the bracket layers are the only copy of the drawing
         if boolEraseBrackets:
-            eraseBracketLayers(thisFont, list(dictOwnConditions), listAxes)
+            listToErase = []
+            for strGlyphName in dictOwnConditions:
+                if strGlyphName not in dictAllConditions:
+                    continue
+                boolSafe = all(dictPlan[(strGlyphName, thisCondition)] in setOwnAlternates for thisCondition in dictOwnConditions[strGlyphName])
+                (listToErase if boolSafe else listNotErased).append(strGlyphName)
+            eraseBracketLayers(thisFont, listToErase, listAxes)
+
+            # Note it on the alternates, so that the next run keeps switching them
+            dictRemaining = collectAllConditions(collectOwnConditions(thisFont, listAxes), dictComponents)
+            for (strGlyphName, thisCondition), strAlternateName in dictPlan.items():
+                if strAlternateName in setOwnAlternates and thisCondition not in dictRemaining.get(strGlyphName, ()):
+                    thisFont.glyphs[strAlternateName].userData[STR_USER_DATA] = {"source": strGlyphName, "condition": conditionToText(thisCondition, listAxes), "erased": 1}
     finally:
         thisFont.enableUpdateInterface()
 
@@ -577,12 +711,14 @@ def executeMainScript(strSuffix, boolAddFeatures, boolAddCustomParams, boolErase
         "intBracketGlyphs": len([strGlyphName for strGlyphName in dictOwnConditions if strGlyphName in dictAllConditions]),
         "intComponentGlyphs": len([strGlyphName for strGlyphName in dictAllConditions if strGlyphName not in dictOwnConditions]),
         "listConditions": [
-            (dictSuffixes[thisCondition], conditionToText(thisCondition, listAxes), sum(1 for setConditions in dictAllConditions.values() if thisCondition in setConditions))
+            (dictSuffixes[thisCondition], conditionToText(thisCondition, listAxes), sum(1 for setConditions in dictPlannedConditions.values() if thisCondition in setConditions))
             for thisCondition in sorted(dictSuffixes, key=lambda thisCondition: dictSuffixNumber[thisCondition])
         ],
         "listCreatedMain": listCreatedMain,
         "listCreatedComponents": listCreatedComponents,
         "listSkipped": listSkipped,
+        "listKept": sorted(set(dictKept.values())),
+        "listNotErased": listNotErased,
         "listSuffixes": listSuffixes,
         "listLeftOut": listLeftOut,
         "listInstanceSummary": listInstanceSummary,

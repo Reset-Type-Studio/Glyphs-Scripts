@@ -3,6 +3,8 @@
 # Version: 1.7
 # Description: Adds perpendicular guides to selected segments and nodes, and center guides to selected components.
 # Author: Fernando Díaz (Reset Type Studio) with help from AI.
+# Copyright © 2025–2026 Fernando Díaz & Reset Type Studio. All rights reserved.
+# Free to use. Not to be modified or sold. See LICENSE.txt.
 
 from math import atan2, degrees, hypot
 from GlyphsApp import Glyphs, Message, OFFCURVE, QCURVE

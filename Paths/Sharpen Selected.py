@@ -3,6 +3,8 @@
 # Version: 1.1
 # Description: Converts the selected rounded corners into sharp corners. Selecting two nodes or handles of a rounded corner is enough.
 # Author: Fernando Díaz (Reset Type Studio) with help from AI.
+# Copyright © 2025–2026 Fernando Díaz & Reset Type Studio. All rights reserved.
+# Free to use. Not to be modified or sold. See LICENSE.txt.
 
 from GlyphsApp import Glyphs, GSNode, CURVE, LINE, OFFCURVE
 from Foundation import NSPoint

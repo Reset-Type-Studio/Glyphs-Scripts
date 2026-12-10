@@ -1,11 +1,12 @@
 # MenuTitle: 🖥️ Set TTFAutohint Options Automatically
 # -*- coding: utf-8 -*-
-# Version: 1.1
+# Version: 1.2
 # Description: Adds “TTFAutohint options” parameter for every export, calculating every "Fallback Stem Width" from "Stems"
 # Author: Fernando Díaz (Reset Type Studio) with help from AI.
+# Copyright © 2025–2026 Fernando Díaz & Reset Type Studio. All rights reserved.
+# Free to use. Not to be modified or sold. See LICENSE.txt.
 
-import GlyphsApp
-from GlyphsApp import GSCustomParameter
+from GlyphsApp import Glyphs, GSCustomParameter, Message
 from vanilla import Window, TextBox, EditText, CheckBox, PopUpButton, Button
 
 # ────────────────────────────────────────────────────────────────
@@ -53,12 +54,12 @@ PRESETS = {
 
 class TTFHintOptionsWindow:
     def __init__(self):
-        self.w = Window((400, 650), "TTFAutohint Options")
-
         self.font = Glyphs.font
         if not self.font:
-            Message("No font open", "Please open a font first.")
+            Message("Please open a font first.", "No font open")
             return
+
+        self.w = Window((400, 650), "TTFAutohint Options")
 
         y = 10
         self.w.presetLabel = TextBox((15, y, -15, 20), "Preset:")
@@ -165,12 +166,14 @@ class TTFHintOptionsWindow:
             opts.append("--windows-compatibility")
 
         applied = 0
+        withoutStem = []
         for inst in font.instances:
-            if not inst.exports:
+            if not inst.exports or inst.type != 0:  # 0 = static: ttfautohint does not work on variable fonts
                 continue
 
             stem = self.getFallbackStem(inst)
             if stem is None:
+                withoutStem.append(inst.name)
                 continue
 
             full_opts = opts + [f"--fallback-stem-width={stem}"]
@@ -187,9 +190,16 @@ class TTFHintOptionsWindow:
 
             applied += 1
 
+        report = []
+        if applied:
+            report.append(f"Applied to {applied} {'instance' if applied == 1 else 'instances'}. Fallback Stem Widths calculated automatically.")
+        if withoutStem:
+            report.append(f"Not applied, no vertical stem value found: {', '.join(withoutStem)}. Check the Stems in Font Info > Masters.")
+        if not report:
+            report.append("The font has no active static instances.")
         Message(
-            "Fallback Stem Widths calculated automatically.",
-            f"TTFAutohint options applied."
+            "\n\n".join(report),
+            "TTFAutohint options applied" if applied else "TTFAutohint options not applied"
         )
 
     def getFallbackStem(self, inst):

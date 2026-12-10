@@ -1,0 +1,35 @@
+Glyphs Scripts by Reset Type Studio
+Copyright © 2025–2026 Fernando Díaz & Reset Type Studio. All rights reserved.
+
+These scripts for Glyphs are free to use. They are not open source.
+
+YOU MAY
+
+- Install and use these scripts free of charge, for personal and commercial
+  work. The fonts and any other work you make with them are entirely yours.
+- Share complete, unmodified copies of these scripts free of charge, as long
+  as this license is included.
+- Propose changes to the author, for example as a pull request to the
+  official repository: https://github.com/Reset-Type-Studio/Glyphs-Scripts
+
+YOU MAY NOT
+
+- Modify, adapt or translate these scripts, or create derivative works from
+  them, other than to propose a change to the author as described above.
+- Copy their code, in whole or in part, into other software.
+- Sell, rent or sublicense these scripts, or charge for them in any way, alone
+  or as part of another product or service.
+- Remove or alter this license or the copyright notices.
+
+The source code can be read because of the way Python scripts for Glyphs
+work. That does not grant any rights beyond the ones listed above. For any
+other use, ask Fernando Díaz & Reset Type Studio for written permission first.
+
+NO WARRANTY
+
+THESE SCRIPTS ARE PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THESE SCRIPTS OR THEIR USE.

@@ -1,8 +1,10 @@
 # MenuTitle: 📍 Nodes At Extremes (Italics)
 # -*- coding: utf-8 -*-
-# Version: 1.2
+# Version: 1.3
 # Description: Forces Extremes and removes internal diagonal-tangent curve nodes while keeping true inflections and keeping non-smooth (“broken handle”) nodes.
 # Author: Fernando Díaz (Reset Type Studio) with help from AI.
+# Copyright © 2025–2026 Fernando Díaz & Reset Type Studio. All rights reserved.
+# Free to use. Not to be modified or sold. See LICENSE.txt.
 
 from GlyphsApp import *
 
@@ -266,105 +268,108 @@ def _is_non_smooth(node):
 # Main
 # ----------------------------
 
-font = Glyphs.font
-if not font:
-    raise Exception("No font open.")
-
-undo = None
-try:
-    undo = font.undoManager()
-except Exception:
+def main(font):
     undo = None
-
-if undo:
     try:
-        undo.beginUndoGrouping()
+        undo = font.undoManager()
     except Exception:
-        pass
-
-font.disableUpdateInterface()
-
-try:
-    removed = 0
-    kept_inflect = 0
-    kept_nonsmooth = 0
-    considered = 0
-
-    for layer in font.selectedLayers:
-        if not layer.paths:
-            continue
-
-        # 1) Add extrema first
-        layer.addNodesAtExtremes(force=False, checkSelection=False)
-
-        restrict = _layer_has_selected_curve_oncurves(layer)
-
-        for path in layer.paths:
-            if not path.nodes:
-                continue
-
-            open_path = not bool(path.closed)
-            first_on, last_on = _first_last_oncurve_nodes(path)
-
-            # Build candidates in O(n)
-            indexed = []
-            for idx, n in enumerate(path.nodes):
-                if n.type != GSCURVE:
-                    continue
-                if restrict and not n.selected:
-                    continue
-                indexed.append((idx, n))
-
-            # Remove back-to-front to keep indices stable
-            indexed.sort(reverse=True, key=lambda t: t[0])
-
-            for idx, n in indexed:
-                # do not touch endpoints of open paths (on-curve endpoints)
-                if open_path and (n == first_on or n == last_on):
-                    continue
-
-                # Keep any non-smooth ("broken handles") nodes
-                if _is_non_smooth(n):
-                    kept_nonsmooth += 1
-                    continue
-
-                # Must have valid cubic segments around for inflection logic + tangents
-                prev_c = _get_prev_cubic(n)
-                next_c = _get_next_cubic(n)
-                if prev_c is None or next_c is None:
-                    continue
-
-                inc = _incoming_tangent_vec(n)
-                out = _outgoing_tangent_vec(n)
-                if inc is None or out is None:
-                    continue
-
-                # Only consider if BOTH sides are diagonal tangents
-                if _is_axis_aligned(*inc) or _is_axis_aligned(*out):
-                    continue
-
-                considered += 1
-
-                # Keep TRUE inflections
-                if _is_true_inflection_at_join_from_cubics(prev_c, next_c):
-                    kept_inflect += 1
-                    continue
-
-                if _remove_keep_shape(path, n):
-                    removed += 1
-
-    print("Nodes At Extremes (Italics)")
-    print("Considered diagonal internal nodes:", considered)
-    print("Kept (true inflections):", kept_inflect)
-    print("Kept (non-smooth/broken handles):", kept_nonsmooth)
-    print("Removed:", removed)
-
-finally:
-    font.enableUpdateInterface()
-    Glyphs.redraw()
+        undo = None
 
     if undo:
         try:
-            undo.endUndoGrouping()
+            undo.beginUndoGrouping()
         except Exception:
             pass
+
+    font.disableUpdateInterface()
+
+    try:
+        removed = 0
+        kept_inflect = 0
+        kept_nonsmooth = 0
+        considered = 0
+
+        for layer in font.selectedLayers:
+            if not layer.paths:
+                continue
+
+            # 1) Add extrema first
+            layer.addNodesAtExtremes(force=False, checkSelection=False)
+
+            restrict = _layer_has_selected_curve_oncurves(layer)
+
+            for path in layer.paths:
+                if not path.nodes:
+                    continue
+
+                open_path = not bool(path.closed)
+                first_on, last_on = _first_last_oncurve_nodes(path)
+
+                # Build candidates in O(n)
+                indexed = []
+                for idx, n in enumerate(path.nodes):
+                    if n.type != GSCURVE:
+                        continue
+                    if restrict and not n.selected:
+                        continue
+                    indexed.append((idx, n))
+
+                # Remove back-to-front to keep indices stable
+                indexed.sort(reverse=True, key=lambda t: t[0])
+
+                for idx, n in indexed:
+                    # do not touch endpoints of open paths (on-curve endpoints)
+                    if open_path and (n == first_on or n == last_on):
+                        continue
+
+                    # Keep any non-smooth ("broken handles") nodes
+                    if _is_non_smooth(n):
+                        kept_nonsmooth += 1
+                        continue
+
+                    # Must have valid cubic segments around for inflection logic + tangents
+                    prev_c = _get_prev_cubic(n)
+                    next_c = _get_next_cubic(n)
+                    if prev_c is None or next_c is None:
+                        continue
+
+                    inc = _incoming_tangent_vec(n)
+                    out = _outgoing_tangent_vec(n)
+                    if inc is None or out is None:
+                        continue
+
+                    # Only consider if BOTH sides are diagonal tangents
+                    if _is_axis_aligned(*inc) or _is_axis_aligned(*out):
+                        continue
+
+                    considered += 1
+
+                    # Keep TRUE inflections
+                    if _is_true_inflection_at_join_from_cubics(prev_c, next_c):
+                        kept_inflect += 1
+                        continue
+
+                    if _remove_keep_shape(path, n):
+                        removed += 1
+
+        print("Nodes At Extremes (Italics)")
+        print("Considered diagonal internal nodes:", considered)
+        print("Kept (true inflections):", kept_inflect)
+        print("Kept (non-smooth/broken handles):", kept_nonsmooth)
+        print("Removed:", removed)
+
+    finally:
+        font.enableUpdateInterface()
+        Glyphs.redraw()
+
+        if undo:
+            try:
+                undo.endUndoGrouping()
+            except Exception:
+                pass
+
+
+if Glyphs.font:
+    main(Glyphs.font)
+else:
+    Message("Please open a font first.", "No font open")

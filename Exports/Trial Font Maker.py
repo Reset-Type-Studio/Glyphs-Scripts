@@ -1,8 +1,10 @@
 # MenuTitle: 🎁 Trial Font Maker
 # -*- coding: utf-8 -*-
-# Version: 1.4
+# Version: 1.5
 # Description: This script creates the Trial versions of fonts. It works on a duplicate of the glyphs file, adds prefix to the font family name and instances, it removes all features and keeps only a selected set of glyphs before exporting them. 
 # Author: Fernando Díaz (Reset Type Studio) with help from AI.
+# Copyright © 2025–2026 Fernando Díaz & Reset Type Studio. All rights reserved.
+# Free to use. Not to be modified or sold. See LICENSE.txt.
 
 import vanilla
 import os
@@ -85,6 +87,7 @@ class TrialFontMaker:
             return
 
         intTotalExports = 0
+        listFailed = []
 
         for thisFont in Glyphs.fonts:
             # Step 1: Duplicate the font
@@ -116,15 +119,27 @@ class TrialFontMaker:
             if listMissingGlyphs:
                 self.showError("Missing glyphs: " + ", ".join(listMissingGlyphs))
 
-            # Step 7: Export each instance
+            # Step 7: Export each active instance
             for thisInstance in thisTrialFont.instances:
-                thisInstance.fontName = f"{strPrefix}-{thisInstance.fontName}"  # Prefix instance name too
-                strExportPath = os.path.join(strSaveDirectory, thisInstance.fontName + ".otf")
-                thisInstance.generate(OTF, strExportPath)
-                intTotalExports += 1
+                if not thisInstance.exports:
+                    continue
+                strNamePrefix = strPrefix.replace(" ", "")  # PostScript names cannot have spaces
+                if not thisInstance.fontName.startswith(strNamePrefix):  # It already has the prefix if it comes from the family name
+                    thisInstance.fontName = f"{strNamePrefix}-{thisInstance.fontName}"
+                strFormat = TTF if thisInstance.type == INSTANCETYPEVARIABLE else OTF
+                thisResult = thisInstance.generate(strFormat, strSaveDirectory)
+                if thisResult in (True, None):  # Glyphs 3 returns True, Glyphs 4 returns None
+                    intTotalExports += 1
+                else:
+                    listFailed.append(thisInstance.fontName)
+                    print(f"{thisInstance.fontName}: {thisResult}")
 
-        self.showReport(f"Exported {intTotalExports} instance(s) as OTFs.")
-        Glyphs.showNotification('Trial Font Maker', 'The export of the trial fonts was successful.')
+        strReport = f"Exported {intTotalExports} instance(s)."
+        if listFailed:
+            strReport += f" {len(listFailed)} failed, see the Macro window."
+            Glyphs.showMacroWindow()
+        self.showReport(strReport)
+        Glyphs.showNotification('Trial Font Maker', strReport)
         self.uiWindow.close()
 
 # Run the UI Window

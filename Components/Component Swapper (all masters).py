@@ -3,6 +3,8 @@
 # Version: 1.2
 # Description: Swaps a component in selected glyphs, works in all masters.
 # Author: Fernando Díaz (Reset Type Studio) with help from AI.
+# Copyright © 2025–2026 Fernando Díaz & Reset Type Studio. All rights reserved.
+# Free to use. Not to be modified or sold. See LICENSE.txt.
 
 from GlyphsApp import Glyphs
 from vanilla import Window, EditText, Button

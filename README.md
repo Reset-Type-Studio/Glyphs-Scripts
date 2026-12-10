@@ -13,12 +13,12 @@ Each script appears in the **Script** menu under the name shown below. Unless no
 - **💫 Bracket Layers → Alternate Glyphs (Switching Shapes Method)**
   - Bracket layers do not work in Illustrator and other Adobe apps. This script converts them to the *Alternate Glyphs* method described in the *Switching Shapes* tutorial: https://glyphsapp.com/learn/switching-shapes
   - For every glyph with bracket layers, and every glyph that uses one as a component (at any nesting depth), it creates a suffixed alternate (`.switch` by default) in which the bracket layers become the regular layers.
-  - If the font has more than one bracket condition, each condition gets its own suffix (`.switch`, `.switch2`, `.switch3`…).
+  - If the font has more than one bracket condition, each condition gets its own suffix (`.switch`, `.switch2`, `.switch3`…). You can run the script again after adding bracket layers: the alternates already made keep their suffix and their substitutions.
   - Options:
     - **Add feature code** writes the `condition` / `sub` code for the variable font into `rlig` and `rvrn`, keeping any other code those features already have.
     - **Add custom parameters to instances** adds *Rename Glyphs* to the static instances that fall inside a condition, and *Remove Glyphs* to all static instances.
     - **Open in a new tab** shows the new glyphs.
-    - **Erase existing bracket layers** removes them from the original glyphs.
+    - **Erase existing bracket layers** removes them from the original glyphs. They are kept where the font already had another glyph with the name of the alternate.
   - New alternates are colored purple (made from a glyph's own bracket layers) or blue (made because a component switches). A final report lists the conditions found, the glyphs created and any conditions that overlap only partly.
 
 - **🖥️ New Tab with Glyphs containing Bracket Layers**
@@ -39,7 +39,7 @@ Each script appears in the **Script** menu under the name shown below. Unless no
 
 - **🎁 Trial Font Maker**
   - Exports trial versions of **all open fonts**. It works on a copy, so your files are not modified.
-  - It adds a prefix (`TRIAL` by default) to the family name and to the instance names, keeps only the glyphs you list (basic A–Z, a–z, figures, period and comma by default), removes all features, classes and prefixes (leaving only an automatic `liga`), and exports every instance as OTF to the folder you choose.
+  - It adds a prefix (`TRIAL` by default) to the family name and to the instance names, keeps only the glyphs you list (basic A–Z, a–z, figures, period and comma by default), removes all features, classes and prefixes (leaving only an automatic `liga`), and exports every active instance to the folder you choose: static instances as OTF, variable font settings as TTF.
 
 ### **Font Info**
 
@@ -48,7 +48,7 @@ Each script appears in the **Script** menu under the name shown below. Unless no
   - Variable font settings are skipped.
 
 - **🖥️ Set TTFAutohint Options Automatically**
-  - Adds the *TTFAutohint options* custom parameter to every active instance, replacing the one already there.
+  - Adds the *TTFAutohint options* custom parameter to every active static instance, replacing the one already there.
   - A window lets you choose a preset (UI, Text or Display, for Sans or Serif), the hinting range, the hinting limit, the scripts and the TTFAutohint flags.
   - The *Fallback Stem Width* is calculated for each instance from its first vertical stem.
 
@@ -65,7 +65,7 @@ Each script appears in the **Script** menu under the name shown below. Unless no
 ### **KernOn**
 
 - **🧨 Delete KernOn / KernOff**
-  - Deletes **all** kerning pairs in all masters and clears the kerning groups of every glyph, to start kerning from scratch. Works on the whole font.
+  - Deletes **all** kerning pairs in all masters (left to right, right to left and vertical) and clears the kerning groups of every glyph, to start kerning from scratch. Works on the whole font.
 
 ### **Layers**
 
@@ -95,7 +95,7 @@ Each script appears in the **Script** menu under the name shown below. Unless no
 
 - **⚖️ Compatibility Check (Node Report)**
   - Reports, for each selected glyph, the paths, nodes (lines and curves) and handles of every master.
-  - Compares all masters with the first one and points to the path and node where the structure starts to differ.
+  - Compares the paths, nodes, components and anchors of all masters with the first one, and points to where the structure starts to differ.
 
 - **📍 Nodes At Extremes (Italics)**
   - Adds the missing nodes at extremes, then removes the smooth curve nodes that are not at an extreme (the diagonal nodes left after slanting), keeping the shape as close as possible.
@@ -103,18 +103,19 @@ Each script appears in the **Script** menu under the name shown below. Unless no
   - If curve nodes are selected, only those are considered for removal.
 
 - **🔘 Node Duplicator (all Masters)**
-  - Duplicates the selected nodes in all layers of the glyph.
+  - Duplicates the selected nodes in all layers of the glyph. Layers with different paths or nodes are left alone, and a message lists them.
 
 - **🔘 Node Duplicator (Current Layer)**
   - Duplicates the selected nodes in the current layer only.
 
 - **🔘⭕️ Node Duplicator + 2 Handles (All Masters)**
-  - Duplicates the selected nodes and adds two retracted handles between each node and its copy, so the shape does not change. Currently works on the current layer only.
+  - Duplicates the selected nodes and adds two retracted handles between each node and its copy, so the shape does not change. It works on all layers of the glyph, like the Node Duplicator.
 
 ### **Smart Components**
 
 - **🧠 Selected to Smart Components (all masters)**
   - Turns the glyphs used as components in the selected glyphs into smart glyphs: it adds one smart axis per font axis, from the lowest to the highest master value, and assigns the master layers to the poles.
+  - The poles are the masters at the ends of the axes. With intermediate masters, Glyphs 3 interpolates in a straight line between the ends. Glyphs 4 would draw wrong shapes, so there the script stops and tells you.
 
 - **🔢 Values for Smart Components (all masters)**
   - A window asks for one value per master and axis, and applies them to the smart components of the selected glyphs. Components that are not smart yet are converted first.
@@ -130,22 +131,24 @@ Each script appears in the **Script** menu under the name shown below. Unless no
 3. Hold down the Option key and choose **Script → Reload Scripts**. The scripts now appear in the **Script** menu.
 
 Requirements:
-- The scripts are written for Glyphs 3.
+- Glyphs 3 or Glyphs 4.
 - The scripts that open a window need the **Vanilla** module: install it from **Window → Plugin Manager → Modules**.
 
 ## Contributions & Feedback
-- Found a bug? Want to add a new feature?
-- Feel free to contribute improvements via Pull Requests.
+- Found a bug? Have an idea for a new feature?
+- Open an issue, or propose the change as a Pull Request to this repository.
 
 ## Acknowledgements
 - Thanks to Peter Nowell for teaching me Python for Glyphs
 - In some scripts I used the help of AI, especially for Vanilla stuff (sorry Peter)
 
 ## License
-Copyright 2025 Fernando Díaz & Reset Type Studio.
+Copyright © 2025–2026 Fernando Díaz & Reset Type Studio. All rights reserved.
 
-Licensed under the Apache License, Version 2.0 (the "License"); you may not use this file except in compliance with the License. You may obtain a copy of the License at
+These scripts are free to use, but they are not open source:
 
-http://www.apache.org/licenses/LICENSE-2.0
+- You may install and use them free of charge, for personal and commercial work. The fonts you make with them are entirely yours.
+- You may share complete, unmodified copies free of charge, as long as the license is included.
+- You may not modify them, copy their code into other software, or sell them.
 
-Unless required by applicable law or agreed to in writing, software distributed under the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the License for the specific language governing permissions and limitations under the License.
+The full terms are in [LICENSE.txt](LICENSE.txt).

@@ -1,11 +1,71 @@
 # MenuTitle: 🔢 Values for Smart Components (all masters)
 # -*- coding: utf-8 -*-
-# Version: 1.4
+# Version: 1.5
 # Description: Assigns values to smart components in selected glyphs for all axes and masters.
 # Author: Fernando Díaz (Reset Type Studio) with help from AI.
+# Copyright © 2025–2026 Fernando Díaz & Reset Type Studio. All rights reserved.
+# Free to use. Not to be modified or sold. See LICENSE.txt.
 
-from GlyphsApp import Glyphs, GSSmartComponentAxis
+from GlyphsApp import Glyphs, GSAxis, GSSmartComponentAxis, Message
 import vanilla
+
+IS_GLYPHS_4 = Glyphs.versionNumber >= 4  # Glyphs 4 stores smart axes and poles in a different way
+
+def get_smart_axes(glyph):
+    """Returns the smart component axes of a glyph."""
+    axes = glyph.axes if IS_GLYPHS_4 else glyph.smartComponentAxes
+    return [axes[i] for i in range(len(axes))]  # In Glyphs 3, looping over it fails when there are none
+
+def read_design_space(font):
+    """Returns the range of each axis on which the masters differ, and the masters that sit at the ends of all of them."""
+    ranges = {}
+    for i in range(len(font.axes)):
+        values = [master.axes[i] for master in font.masters]
+        if min(values) < max(values):
+            ranges[i] = (min(values), max(values))
+    corner_masters = [master for master in font.masters if all(master.axes[i] in ranges[i] for i in ranges)]
+    return ranges, corner_masters
+
+def find_design_space_problem(font):
+    """Returns the reason why the masters cannot be used as smart component poles, or None if they can."""
+    ranges, corner_masters = read_design_space(font)
+    if not ranges:
+        return "The font needs at least two masters with different axis values."
+    for i, (bottom, top) in ranges.items():
+        if {master.axes[i] for master in corner_masters} != {bottom, top}:
+            return f"There are no masters at both ends of the {font.axes[i].name} axis that are also at the ends of the other axes."
+    if IS_GLYPHS_4 and len(corner_masters) < len(font.masters):
+        middle_masters = [master.name for master in font.masters if master not in corner_masters]
+        return f"Glyphs 4 draws wrong shapes when a smart component has intermediate masters ({', '.join(middle_masters)})."
+    return None
+
+def create_smart_axes(font, glyph):
+    """Adds the font axes to a glyph as smart component axes, with the masters at the ends as poles."""
+    ranges, corner_masters = read_design_space(font)
+    smart_axis_ids = {}
+    for i, (bottom, top) in ranges.items():
+        new_axis = GSAxis() if IS_GLYPHS_4 else GSSmartComponentAxis()
+        new_axis.name = font.axes[i].name
+        if IS_GLYPHS_4:
+            new_axis.axisTag = font.axes[i].axisTag
+            new_axis.setDefaultValue_(bottom)
+            glyph.axes.append(new_axis)
+        else:
+            new_axis.bottomValue = bottom
+            new_axis.topValue = top
+            glyph.smartComponentAxes.append(new_axis)
+        smart_axis_ids[i] = get_smart_axes(glyph)[-1].id
+
+    # Intermediate masters get no pole: a layer with a pole on only some of the axes distorts the result
+    for master in corner_masters:
+        layer = glyph.layers[master.id]
+        if IS_GLYPHS_4:
+            coordinates = {smart_axis_ids[i]: float(master.axes[i]) for i in ranges if master.axes[i] != ranges[i][0]}
+            if coordinates:
+                layer.attributes["coordinates"] = coordinates
+        else:
+            for i, (bottom, top) in ranges.items():
+                layer.smartComponentPoleMapping[smart_axis_ids[i]] = 1 if master.axes[i] == bottom else 2
 
 class SmartComponentAxesUI:
     """UI for setting axis values in smart components for selected glyphs across all masters."""
@@ -54,65 +114,46 @@ class SmartComponentAxesUI:
                     value = float(self.input_fields[master.id][axis.name].get())
                     master_axis_values[master.id][axis.name] = value
                 except ValueError:
-                    Glyphs.displayDialog(f"❌ Please enter a valid number for {axis.name} in {master.name}.")
+                    Message(f"Please enter a valid number for {axis.name} in {master.name}.", "Value missing")
                     return None
         return master_axis_values
-
-    def find_component_in_layer(self, layer, name):
-        """Finds a specific component by name in a layer."""
-        for component in layer.components:
-            if component.name == name:
-                return component
-        return None
 
     def apply_smart_component_values(self, master_axis_values):
         """Processes selected glyphs and assigns smart component axis values."""
         font = self.font
-        selected_layers = [layer for layer in font.selectedLayers if layer.components]
-        processed_glyphs = []
+        selected_layers = [layer for layer in font.selectedLayers or [] if layer.components]
 
         if not selected_layers:
-            Glyphs.displayDialog("❌ No components found in selected glyphs.")
+            Message("Please select one or more glyphs that contain components.", "No components found")
             return
 
         # Collect component names in selected glyphs
         component_names = {component.name for layer in selected_layers for component in layer.components}
+        missing_names = {name for name in component_names if not font.glyphs[name]}
+        if missing_names:
+            print(f"⚠️ Skipped, not in the font: {', '.join(sorted(missing_names))}.")
+            component_names -= missing_names
 
-        # Find components that are NOT already smart components
-        smart_component_names = {name for name in component_names if not font.glyphs[name].smartComponentAxes}
+        # Convert the components that are not smart components yet
+        new_names = [name for name in component_names if not get_smart_axes(font.glyphs[name])]
+        if new_names:
+            problem = find_design_space_problem(font)
+            if problem:
+                Message(problem, "Smart components not created")
+                return
+            for name in new_names:
+                create_smart_axes(font, font.glyphs[name])
 
-        # Convert components to smart components
-        for name in smart_component_names:
-            component_glyph = font.glyphs[name]
-            for i, axis in enumerate(font.axes):
-                axis_values = [m.axes[i] for m in font.masters]
-                new_axis = GSSmartComponentAxis()
-                new_axis.name = axis.name
-                new_axis.bottomValue = min(axis_values)
-                new_axis.topValue = max(axis_values)
-                component_glyph.smartComponentAxes.append(new_axis)
-
-                for layer in component_glyph.layers:
-                    if layer.isMasterLayer:
-                        master_value = font.masters[layer.associatedMasterId].axes[i]
-                        if master_value == new_axis.bottomValue:
-                            layer.smartComponentPoleMapping[component_glyph.smartComponentAxes[new_axis.name].id] = 1
-                        if master_value == new_axis.topValue:
-                            layer.smartComponentPoleMapping[component_glyph.smartComponentAxes[new_axis.name].id] = 2
-
-        # Assign smart component values for all axes
-        for layer in selected_layers:
-            for component in layer.components:
-                component_glyph = font.glyphs[component.name]
-                for master in font.masters:
-                    master_layer = layer.parent.layers[master.id]
-                    component_master = self.find_component_in_layer(master_layer, component.name)
-                    if component_master is not None:
-                        for axis in component_glyph.smartComponentAxes:
-                            if axis.name in master_axis_values[master.id]:
-                                component_master.smartComponentValues[axis.id] = master_axis_values[master.id][axis.name]
-
-            processed_glyphs.append(layer.parent.name)
+        # Assign smart component values for all axes, in every master of the selected glyphs
+        processed_glyphs = list(dict.fromkeys(layer.parent.name for layer in selected_layers))
+        for glyph_name in processed_glyphs:
+            for master in font.masters:
+                for component in font.glyphs[glyph_name].layers[master.id].components:
+                    if component.name not in component_names:
+                        continue
+                    for axis in get_smart_axes(font.glyphs[component.name]):
+                        if axis.name in master_axis_values[master.id]:
+                            component.smartComponentValues[axis.id] = master_axis_values[master.id][axis.name]
 
         # Update the UI
         Glyphs.redraw()
@@ -131,4 +172,8 @@ class SmartComponentAxesUI:
 
 # Run the UI
 if __name__ == "__main__":
-    SmartComponentAxesUI(Glyphs.font)
+    if Glyphs.font:
+        SmartComponentAxesUI(Glyphs.font)
+    else:
+        Message("Please open a font first.", "No font open")
+
