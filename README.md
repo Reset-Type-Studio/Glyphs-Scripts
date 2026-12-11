@@ -55,6 +55,44 @@ Each script appears in the **Script** menu under the name shown below. Unless no
   - Adds the *Axis Location* custom parameter to every master and every instance, filled with their current axis coordinates. A starting point when you need to set external axis values.
   - Variable font settings are skipped.
 
+- **🪪 Set Font Info (Custom or Retail)**
+  - Fills **Font Info** with the standard data of your foundry, so every file leaves with the same copyright, trademark, designer, manufacturer, license and Vendor ID. It works for any foundry: nothing in it is fixed to one.
+  - A window asks if the font is a **custom font** or a **retail font**, and for the family name, the year, the version and the client (custom) or the designers (retail). Each one is written once and used in every text that names it. The window starts with what the font already has, and shows the complete result before you apply it.
+  - The data of the foundry is asked in the same window: Designer URL, Manufacturer, Manufacturer URL, Vendor ID and License URL. It is remembered for the next fonts, so you write it only the first time (once in Glyphs 3 and once in Glyphs 4); the Designer URL and the License URL are remembered separately for custom and for retail fonts. Only the Manufacturer is required, and the License URL in a retail font; the other fields say `(none)` while they have nothing, and a field that says `(none)` is not added to the font.
+  - In a custom font the copyright and the trademark belong to the client, the license is an in-house one with the client's name, and the License URL is optional. In a retail font they belong to the manufacturer, and the license points to your EULA at the License URL.
+  - Inside the texts, the family name is written as the variable `{{{familyName}}}` (and the Designer URL and the Manufacturer URL as `{{{designerURL}}}` and `{{{manufacturerURL}}}`, if a text names them). Glyphs fills them in when it exports, so the trademark follows the family name if you change it later by hand. Only the variables that work in Glyphs 3 and in Glyphs 4 are used. In a variable font export with its own family name, the trademark carries that name.
+  - It also sets these custom parameters of the font. Each one has a checkbox in the window, and only the checked ones are set; your choice is remembered for the next fonts:
+    - `glyphOrder`: choose Basic, Extended or Full, and add Vietnamese and Cyrillic if the font has them. "Leave as it is" keeps the order the font has.
+    - `fsType`: the embedding, Installable for custom and for retail fonts. It can be changed for each kind at the top of the script (`"embedding"` in `TEMPLATES`).
+    - `unicodeRanges` and `codePageRanges`: calculated from the characters the font has.
+    - `Family Alignment Zones`: taken from the Regular instance, or from the instance closest to it; from a master if the font has no instances.
+    - `EditView Line Height`: the units per em.
+    - `blueScale`: only when an alignment zone is bigger than 25 units, which is when the PostScript autohinter needs it. With smaller zones the checkbox is gray and nothing is set.
+    - `Has WWS Names`, `Use Extension Kerning`, `Enforce Compatibility Check` and `Use Typo Metrics`: turned on.
+  - With **Set the vertical metrics** on, it calculates them from the font and sets them in Font Info → Font, the same for all the masters (a master that has its own loses them, so that the ones of the font count):
+    - `winAscent` and `winDescent`: the highest and the lowest point of the font, in all the masters.
+    - `typoAscender` and `hheaAscender`: the top of Aacute in the master where it is highest (the boldest one).
+    - `typoDescender` and `hheaDescender`: the lowest point of Ccedilla.
+    - Those six are rounded up to the next multiple of 10.
+    - `typoLineGap` and `hheaLineGap`: 0.
+    - `strikeoutSize` and `underlineThickness`: the thickness of the horizontal bar of H in the Regular.
+    - `strikeoutPosition`: a little above the middle of the x-height. `underlinePosition`: the underline ends where the descenders end, overshoot included.
+    - Under the checkbox, the window reports what it measured: the highest and the lowest point (with the glyph and the master), the top of Aacute, the bottom of Ccedilla, the bar of H, and the x-height, descender and overshoot of the Regular. The result shows each value, and the one the font has now if it is another.
+  - In Font Info → Masters, three checkboxes decide what every master gets. All of it serves automatic hinting; nothing for manual hinting (`TTFStems`, `TTFZones`) is added or touched:
+    - **Stems**: a vertical and a horizontal stem called H, measured on the H of each master. They are what the PostScript autohinter works with.
+    - **Master Icon Glyph Name**: `a` for the masters that have none. A master that has its own keeps it.
+    - **Axis Location**: the coordinates of the master, for the masters that have none. A master that maps to other values keeps them.
+  - In Font Info → Exports, seven checkboxes decide what every export gets. Each thing is added to the exports that do not have it; what an export already has stays, so file names and options written by hand are kept:
+    - **fileName**: `{{{familyName}}} {{{name}}}`, which Glyphs fills in when it exports.
+    - **Update Features**: turned on.
+    - **Autohint**: turned on, so every static font is exported with automatic hinting (PostScript in OTF, TTFAutohint in TTF), whatever the export dialog says.
+    - **TTFAutohint options**: the usual options for a text font, and the fallback stem width measured on the H of that export. An export with its own options keeps them; only its fallback stem width is measured again.
+    - **Axis Location**: the place of the export on each axis, following the Axis Location of the masters.
+    - **Style linking**: Bold is the bold of Regular, Italic the italic of Regular, Bold Italic both, and every other italic the italic of its upright. A link made by hand stays, unless it is broken: it points to a style that is not there, or it repeats the link of another export.
+    - **Variable font names**: in the variable font export, the family name and the file name with `VF` at the end, and the Variable PostScript Name Prefix. The Variable Font Origin is not touched, and no variable font export is created if the font has none.
+  - Only those fields and parameters are touched, and other languages of the same fields are removed. Units per Em is never changed: the script tells you if it is not 1000.
+  - The texts can be changed at the top of the script (`TEMPLATES`), and so can the glyph sets (`GLYPH_SETS`) and the glyphs the vertical metrics are measured on, the file name and the TTFAutohint options of the exports.
+
 - **🖥️ Set TTFAutohint Options Automatically**
   - Adds the *TTFAutohint options* custom parameter to every active static instance, replacing the one already there.
   - A window lets you choose a preset (UI, Text or Display, for Sans or Serif), the hinting range, the hinting limit, the scripts and the TTFAutohint flags.
