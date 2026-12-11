@@ -41,6 +41,14 @@ Each script appears in the **Script** menu under the name shown below. Unless no
   - Exports trial versions of **all open fonts**. It works on a copy, so your files are not modified.
   - It adds a prefix (`TRIAL` by default) to the family name and to the instance names, keeps only the glyphs you list (basic A–Z, a–z, figures, period and comma by default), removes all features, classes and prefixes (leaving only an automatic `liga`), and exports every active instance to the folder you choose: static instances as OTF, variable font settings as TTF.
 
+- **🔎 RST TypeInspector**
+  - Exports the frontmost font and checks it in **RST TypeInspector**, Reset Type Studio's quality-control tool (FontSpector with the Type Network profile), with no need to export and drag the files by hand.
+  - A window lets you choose what to export and check: the variable font, the static instances as OTF, the static instances as TTF, or any combination. For the static instances you can also turn *Remove Overlap* and *Autohint* on or off; they start as they are set in **File → Export**.
+  - It exports every active instance to a temporary folder (`~/Library/Caches/RSTTypeInspector/tandas/`, where only the last five exports are kept), starts the inspector if it is not running and opens the browser with the results, each format in its own tab. The window stays open, so after fixing something one more click exports and checks again.
+  - If Glyphs cannot export an instance, the reason is shown on the results page and in the Macro Panel.
+  - The tool itself comes with the script, in the `TypeInspector` folder next to it: keep the two together. It is a web page that runs on your Mac (nothing is uploaded) and needs Python 3. The first time it starts it downloads the FontSpector engine (about 14 MB), so that first run needs an internet connection. The window and the results page are in English, with Spanish available: choose the language in the script window, or with the **EN | ES** switch on the page.
+  - `TypeInspector` holds work by others: the engine is [FontSpector](https://github.com/fonttools/fontspector) (Apache 2.0), the Type Network checks are ported from [FontBakery](https://github.com/fonttools/fontbakery) (Apache 2.0) and the glyph drawings use [harfbuzzjs](https://github.com/harfbuzz/harfbuzzjs) (MIT).
+
 ### **Font Info**
 
 - **📊 Copy Axis Coordinates to Location (Custom Parameter)**
@@ -97,6 +105,12 @@ Each script appears in the **Script** menu under the name shown below. Unless no
   - Reports, for each selected glyph, the paths, nodes (lines and curves) and handles of every master.
   - Compares the paths, nodes, components and anchors of all masters with the first one, and points to where the structure starts to differ.
 
+- **🩹 Kink Fixer**
+  - Fixes the interpolation kink of the selected smooth node: the other masters take the proportions the node has in the current layer, which is left as it is. Run it from the master where the node is right.
+  - What you select is what moves in the other masters. The node slides between its two neighbours; a handle gets longer or shorter; with both handles selected, the two share the length they had.
+  - A node only kinks when both its angle and its proportions change between masters. The script uses the same test as the *Show Kinks* plugin, so it fixes the nodes the plugin marks in yellow and leaves the rest alone: you can select the whole outline to fix all the kinks of the glyph.
+  - Works on the glyph open in Edit view, in its masters and brace layers (from a bracket layer, in the bracket layers with the same rule). It follows the grid of the font and the *Ignore Kinks Along Axes* parameter of Show Kinks. Layers with different paths or nodes are left alone, and a message lists them.
+
 - **📍 Nodes At Extremes (Italics)**
   - Adds the missing nodes at extremes, then removes the smooth curve nodes that are not at an extreme (the diagonal nodes left after slanting), keeping the shape as close as possible.
   - Inflection points and corner nodes are kept.
@@ -110,6 +124,11 @@ Each script appears in the **Script** menu under the name shown below. Unless no
 
 - **🔘⭕️ Node Duplicator + 2 Handles (All Masters)**
   - Duplicates the selected nodes and adds two retracted handles between each node and its copy, so the shape does not change. It works on all layers of the glyph, like the Node Duplicator.
+
+- **🧽 Delete Selection (all Masters)**
+  - Deletes what is selected in the current layer from all masters of the glyph (and from its brace and bracket layers): nodes, handles, whole paths, components, anchors and corner components. It works like mekkablue's *Magic Remove* palette, as a script, so you can give it a keyboard shortcut.
+  - Nodes are removed as the Delete key does: the path stays closed and Glyphs rebuilds the segment. Deleting a handle turns its segment into a line.
+  - Works on the glyph open in Edit view. Layers with different paths, nodes or components only lose the selected anchors, and a message lists them. Backup layers and guides are left alone.
 
 ### **Smart Components**
 
@@ -152,3 +171,5 @@ These scripts are free to use, but they are not open source:
 - You may not modify them, copy their code into other software, or sell them.
 
 The full terms are in [LICENSE.txt](LICENSE.txt).
+
+The `Exports/TypeInspector` folder also holds work by others, which keeps its own license: the checks ported from FontBakery and the texts taken from FontSpector are under Apache 2.0 ([LICENSE-Apache-2.0.txt](Exports/TypeInspector/LICENSE-Apache-2.0.txt)), and harfbuzzjs is under MIT.

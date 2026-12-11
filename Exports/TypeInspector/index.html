@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Reset Type Inspector</title>
+  <link rel="stylesheet" href="app/estilo.css">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23111'/%3E%3Ctext x='16' y='20.5' font-family='Helvetica Neue,Arial,sans-serif' font-weight='700' font-size='11.5' letter-spacing='-0.3' text-anchor='middle' fill='%23fff'%3ERTI%3C/text%3E%3C/svg%3E">
+  <script type="module" src="app/app.js"></script>
+</head>
+<!-- Los textos fijos van en los dos idiomas: el que no corresponde se oculta con CSS según <html lang>. -->
+<body>
+  <header class="barra">
+    <div class="marca">
+      <span class="logo" aria-hidden="true">RTI</span>
+      <div>
+        <h1>Reset Type Inspector</h1>
+        <p id="version-motor">FontSpector</p>
+      </div>
+    </div>
+    <div class="ajustes">
+      <label class="campo"><span lang="en">Profile</span><span lang="es">Perfil</span>
+        <select id="perfil"></select>
+      </label>
+      <div class="campo"><span lang="en">Guides for</span><span lang="es">Guías para</span>
+        <div class="segmentado" id="version-glyphs" role="tablist" aria-label="Glyphs version">
+          <button role="tab" data-glyphs="g3">Glyphs 3</button>
+          <button role="tab" data-glyphs="g4">Glyphs 4</button>
+        </div>
+      </div>
+      <label class="check"><input type="checkbox" id="listas"> <span lang="en">Full lists</span><span lang="es">Listas completas</span></label>
+      <div class="segmentado" id="idioma" role="tablist" aria-label="Language / Idioma">
+        <button role="tab" data-lang="en" title="English">EN</button>
+        <button role="tab" data-lang="es" title="Castellano">ES</button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section id="carga" aria-label="Fonts to check">
+      <div id="zona">
+        <div class="zona-texto">
+          <p class="grande"><span lang="en">Drag the .otf / .ttf files of a family anywhere onto this window</span><span lang="es">Arrastrá a cualquier parte de la ventana los .otf / .ttf de una familia</span></p>
+          <p><span lang="en">a folder or a .zip work too · they are checked as soon as you drop them · nothing leaves your machine</span><span lang="es">también una carpeta o un .zip · se revisan solos al soltarlos · nada sale de tu máquina</span></p>
+          <label class="boton secundario"><span lang="en">Choose files…</span><span lang="es">Elegir archivos…</span><input type="file" id="elegir" multiple accept=".otf,.ttf,.zip" hidden></label>
+        </div>
+      </div>
+      <div class="archivos">
+        <div class="archivos-cab">
+          <span id="resumen-archivos"></span>
+          <label class="check" id="opcion-separar" hidden><input type="checkbox" id="separar"> <span lang="en">Check static and variable fonts separately (as TN does)</span><span lang="es">Revisar estáticas y variables por separado (como TN)</span></label>
+        </div>
+        <ul id="lista-archivos"></ul>
+        <div class="acciones">
+          <button id="vaciar" class="boton secundario"><span lang="en">Clear</span><span lang="es">Vaciar</span></button>
+          <button id="revisar" class="boton primario" disabled><span lang="en">Check again</span><span lang="es">Volver a revisar</span></button>
+          <span id="estado" role="status" aria-live="polite"></span>
+        </div>
+      </div>
+      <p id="aviso-carga" class="aviso" role="status" hidden></p>
+      <div id="aviso-file" class="aviso" hidden>
+        <p lang="en"><strong>Open the tool with <code>Abrir Inspector.command</code>.</strong> Browsers do not let the engine (WebAssembly in a worker) run from a local file opened with a double click.</p>
+        <p lang="es"><strong>Abrí la herramienta con <code>Abrir Inspector.command</code>.</strong> Los navegadores no dejan correr el motor (WebAssembly en un worker) desde un archivo local abierto con doble clic.</p>
+      </div>
+    </section>
+
+    <section id="resultados" hidden aria-labelledby="titulo-resultados">
+      <div class="res-cab">
+        <div>
+          <h2 id="titulo-resultados">Results</h2>
+          <p id="meta-resultados"></p>
+          <p class="pista" lang="es">Pasá el mouse sobre un mensaje en inglés para verlo en castellano.</p>
+        </div>
+        <div class="res-acciones">
+          <button id="abrir-arreglos" class="boton secundario" hidden>Automatic fixes</button>
+          <button id="otra-vez" class="boton secundario"><span lang="en">Check again</span><span lang="es">Volver a revisar</span></button>
+          <button id="informe" class="boton secundario"><span lang="en">Download report .md</span><span lang="es">Descargar informe .md</span></button>
+        </div>
+      </div>
+      <section id="panel-arreglos" hidden aria-label="Automatic fixes"></section>
+      <div id="grupos" class="pestanas" role="tablist" hidden></div>
+      <div class="herramientas">
+        <div id="filtros" class="filtros" aria-label="Filter by status"></div>
+        <div class="herr-der">
+          <input type="search" id="buscar" placeholder="Search check, glyph, file…" aria-label="Search">
+          <div class="segmentado chico" id="agrupar" aria-label="Group">
+            <button data-agrupar="severidad"><span lang="en">By status</span><span lang="es">Por estado</span></button>
+            <button data-agrupar="seccion"><span lang="en">By section</span><span lang="es">Por sección</span></button>
+          </div>
+          <button id="abrir-todo" class="boton secundario chico"><span lang="en">Open/close all</span><span lang="es">Abrir/cerrar todo</span></button>
+        </div>
+      </div>
+      <div id="lista-chequeos"></div>
+    </section>
+  </main>
+
+  <div id="soltar" hidden><div><span lang="en">Drop to check</span><span lang="es">Soltá para revisar</span></div></div>
+  <div id="traduccion" role="tooltip" hidden></div>
+  <dialog id="glifo-grande">
+    <div class="gg-cab"><h3 class="gg-titulo"></h3><button class="boton secundario chico" data-cerrar-glifo><span lang="en">Close</span><span lang="es">Cerrar</span></button></div>
+    <div class="gg-dibujo"></div>
+    <ul class="gg-lista"></ul>
+  </dialog>
+
+  <footer>
+    <span lang="en">Engine: <a href="https://github.com/fonttools/fontspector" target="_blank" rel="noopener">FontSpector</a> (Apache 2.0), the same one that runs at
+    <a href="https://fonttools.github.io/fontspector/" target="_blank" rel="noopener">fonttools.github.io/fontspector</a>.
+    The <code>typenetwork/*</code> and <code>fontwerk/style_linking</code> checks are ported from FontBakery 1.0.1 because FontSpector does not implement them.</span>
+    <span lang="es">Motor: <a href="https://github.com/fonttools/fontspector" target="_blank" rel="noopener">FontSpector</a> (Apache 2.0), el mismo que corre en
+    <a href="https://fonttools.github.io/fontspector/" target="_blank" rel="noopener">fonttools.github.io/fontspector</a>.
+    Los chequeos <code>typenetwork/*</code> y <code>fontwerk/style_linking</code> están portados de FontBakery 1.0.1 porque FontSpector no los implementa.</span>
+  </footer>
+</body>
+</html>

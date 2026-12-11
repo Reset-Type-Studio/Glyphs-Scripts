@@ -1,1 +1,11 @@
 .DS_Store
+
+__pycache__/
+
+# RST TypeInspector: el motor de FontSpector se baja solo la primera vez; lo demás son datos de cada máquina
+Exports/TypeInspector/motor/
+Exports/TypeInspector/motor-anterior/
+Exports/TypeInspector/motor-nuevo/
+Exports/TypeInspector/motor-descartado/
+Exports/TypeInspector/motor-rechazados.txt
+Exports/TypeInspector/aceptados.json
