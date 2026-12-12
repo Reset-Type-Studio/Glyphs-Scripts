@@ -1,6 +1,6 @@
 # MenuTitle: 🪪 Set Font Info (Custom or Retail)
 # -*- coding: utf-8 -*-
-# Version: 1.0
+# Version: 1.1
 # Description: Fills Font Info with the standard data, custom parameters, vertical metrics, master data and export settings (autohinting included) of your foundry for a custom font or a retail font
 # Author: Fernando Díaz (Reset Type Studio) with help from AI.
 # Copyright © 2025–2026 Fernando Díaz & Reset Type Studio. All rights reserved.
@@ -10,8 +10,13 @@ import math
 import re
 from datetime import date
 
+from AppKit import (
+    NSAlert, NSAttributedString, NSColor, NSFont, NSFontAttributeName, NSFontManager, NSForegroundColorAttributeName,
+    NSItalicFontMask, NSLineBreakByClipping, NSMakeRect, NSMutableAttributedString, NSMutableParagraphStyle,
+    NSParagraphStyleAttributeName, NSScrollView, NSTextView,
+)
 from GlyphsApp import Glyphs, GSMetric, Message
-from vanilla import Window, TextBox, EditText, RadioGroup, TextEditor, Button, HorizontalLine, CheckBox, PopUpButton
+from vanilla import Window, TextBox, EditText, RadioGroup, TextEditor, Button, HorizontalLine, CheckBox, PopUpButton, Tabs
 
 # ────────────────────────────────────────────────────────────────
 # The data of each kind of font
@@ -218,6 +223,24 @@ MASTER_ICON_GLYPHS = ["a", "A", "n", "H"]
 EXPORT_FILE_NAME = "{{{familyName}}} {{{name}}}"
 TTF_AUTOHINT_OPTIONS = "--hinting-range-min=12 --hinting-range-max=48 --default-script=latn --fallback-script=latn --hinting-limit=80 --ignore-restrictions --no-info --windows-compatibility"
 VARIABLE_SUFFIX = "VF"
+
+# The tabs of the window, called as the tabs of Font Info, and the checkboxes of the last two:
+# (name, title, what it does)
+TAB_TITLES = ["Font", "Masters", "Exports"]
+MASTER_CHOICES = [
+    ("stems", "Stems", "The vertical stem and the horizontal bar of the %s, measured in each master. The autohinting works with them." % STROKE_GLYPH),
+    ("icon", "Master Icon Glyph Name", "The glyph each master shows as its icon: the first of %s that the font has. Only for the masters without one." % ", ".join(MASTER_ICON_GLYPHS)),
+    ("location", "Axis Location", "The place of each master in the axes of the variable font: its own coordinates. Only for the masters without one."),
+]
+EXPORT_CHOICES = [
+    ("fileName", "fileName", "The name of the exported files: family name and style name. Only for the exports without one."),
+    ("features", "Update Features", "The automatic features are built again in every export. Added where it is missing."),
+    ("linking", "Style linking", "Bold and Italic, by the name of each export. Links made by hand stay, unless they are broken."),
+    ("autohint", "Autohint", "Every export is autohinted, whatever the export dialog says. Added where it is missing."),
+    ("ttf", "TTFAutohint options", "The standard options for the exports without them, and the fallback stem width measured in the %s of each export." % STROKE_GLYPH),
+    ("location", "Axis Location", "The one of the masters, carried to the place of each export. Only for the exports without one."),
+    ("variable", "Variable font names", "The family name with %s and the PostScript name prefix of the variable font export. Only where they are missing." % VARIABLE_SUFFIX),
+]
 
 # Embedding permissions: the names TEMPLATES can use ("embedding") and the fsType value of each
 # (a list of OS/2 fsType bits)
@@ -499,6 +522,12 @@ def switchedOff(font, name):
     """Whether the font has this custom parameter, but switched off."""
     found = [parameter for parameter in font.customParameters if parameter.name == name]
     return bool(found) and not found[0].active
+
+
+def removeParameter(owner, name):
+    """Takes this custom parameter away from the font, master or export, switched on or off."""
+    for parameter in [parameter for parameter in owner.customParameters if parameter.name == name]:
+        owner.removeObjectFromCustomParameters_(parameter)
 
 
 def fontUnicodes(font):
@@ -809,6 +838,17 @@ def setAxisLocation(font, master, locations):
         setParameter(master, "Axis Location", [{"Axis": name, "Location": value} for name, value in locations])
 
 
+def removeAxisLocation(font, master):
+    """Leaves the master or export without an Axis Location."""
+    if isGlyphs4():
+        values = master.pyobjc_instanceMethods.axesValues()
+        for axis in font.axes:
+            value = values.objectForKey_(axis.id) if values is not None else None
+            if value is not None:
+                value.pyobjc_instanceMethods.setOvershootValue_(None)
+    removeParameter(master, "Axis Location")
+
+
 def mastersPlan(font):
     """What each master has and what it would get: a list with, for each master, its stems
     [(the stem is horizontal, measured value or None, value it has now or None)], the icon glyph
@@ -981,17 +1021,176 @@ def blueScaleFor(font):
 
 
 # ────────────────────────────────────────────────────────────────
+# Starting again
+# ────────────────────────────────────────────────────────────────
+RESET_QUESTION = (
+    "This takes away from the font everything this script sets, so that you can start again:\n\n"
+    u"• Font: copyright, designer, manufacturer, license and trademark, their URLs, the Vendor ID and the version string; "
+    "the glyph order, the custom parameters of the Font tab and the vertical metrics (in the masters too).\n"
+    u"• Masters: Master Icon Glyph Name and Axis Location.\n"
+    u"• Exports: fileName, Update Features, Autohint, TTFAutohint options, Axis Location and style linking; "
+    "in the variable font, its family name and its PostScript name prefix.\n\n"
+    "The family name, the version, the units per em, the stems and every other parameter stay as they are.\n\n"
+    "The font is not saved: to get everything back, close it without saving."
+)
+
+
+def resetFontInfo(font):
+    """Takes away from the font everything this script sets (the list is in RESET_QUESTION),
+    whoever put it there. The stems stay: they are measurements that manual hints may use, and
+    the script corrects them anyway."""
+    for key in LABELS:
+        writeInfo(font, key, None)
+    for name in ["glyphOrder"] + CHOSEN_PARAMETERS + VERTICAL_METRICS:
+        removeParameter(font, name)
+    for master in font.masters:
+        for name in VERTICAL_METRICS + ["Master Icon Glyph Name"]:
+            removeParameter(master, name)
+        removeAxisLocation(font, master)
+    for instance in font.instances:
+        for name in ("fileName", "Update Features", "Autohint", "TTFAutohint options"):
+            removeParameter(instance, name)
+        if instance.type != 0:  # the variable font export
+            for key in ("familyNames", "variationsPostScriptNamePrefix"):
+                writeInfo(instance, key, None)
+            continue
+        removeAxisLocation(font, instance)
+        instance.isBold, instance.isItalic, instance.linkStyle = False, False, ""
+
+
+def confirm(title, text, button):
+    """Asks before doing something that Undo does not take back. Return presses Cancel."""
+    alert = NSAlert.alloc().init()
+    alert.setMessageText_(title)
+    alert.setInformativeText_(text)
+    alert.addButtonWithTitle_("Cancel")
+    alert.addButtonWithTitle_(button)
+    return alert.runModal() == 1001  # the second button
+
+
+# ────────────────────────────────────────────────────────────────
+# Texts with styles: the preview of the window and the report at the end
+# ────────────────────────────────────────────────────────────────
+RULE = u"─" * 120  # the line between two sections; what does not fit in the width is cut off
+REPORT_WIDTH, REPORT_HEIGHT = 480, 460  # the report: beyond that height it scrolls
+
+
+def note(text):
+    """A piece of a line that is a remark about the value (in italics, gray)."""
+    return (text, "note")
+
+
+class StyledText:
+    """A text in sections (a rule and a heading), with titles and lines of «label: value».
+    It can be had as plain text or with its styles: headings and labels in bold, notes in italics."""
+
+    def __init__(self):
+        self.pieces = []  # (text, style)
+        self.marks = {}  # a name for a section: the piece it starts at
+        self.fresh = True  # nothing yet under the last heading
+
+    def section(self, heading, mark=None):
+        if self.pieces:
+            self.pieces += [("\n", "text"), (RULE + "\n", "rule")]
+        if mark is not None:
+            self.marks[mark] = len(self.pieces)
+        self.pieces += [(heading + "\n", "heading"), ("\n", "gap")]
+        self.fresh = True
+
+    def title(self, text):
+        """The name of what the next lines are about. A blank line sets it apart from the lines before."""
+        if not self.fresh:
+            self.pieces.append(("\n", "text"))
+        self.pieces.append((text + "\n", "title"))
+        self.fresh = False
+
+    def line(self, label, *pieces):
+        """«label: value». Each piece of the value is a text or a note()."""
+        self.pieces.append((label + ": ", "label"))
+        self.pieces += [piece if isinstance(piece, tuple) else (piece, "text") for piece in pieces]
+        self.pieces.append(("\n", "text"))
+        self.fresh = False
+
+    def sentence(self, text, style="text"):
+        self.pieces.append((text + "\n", style))
+        self.fresh = False
+
+    def plain(self, ruleLength=24):
+        return "".join(RULE[:ruleLength] + "\n" if style == "rule" else text for text, style in self.pieces).strip()
+
+    def styled(self):
+        """The text with its styles, and where each marked section starts in it."""
+        regular, bold = NSFont.systemFontOfSize_(12), NSFont.boldSystemFontOfSize_(12)
+        italic = NSFontManager.sharedFontManager().convertFont_toHaveTrait_(regular, NSItalicFontMask)
+        black, gray = NSColor.labelColor(), NSColor.secondaryLabelColor()
+        paragraph = NSMutableParagraphStyle.alloc().init()
+        paragraph.setParagraphSpacing_(3)
+        cut = NSMutableParagraphStyle.alloc().init()
+        cut.setLineBreakMode_(NSLineBreakByClipping)
+        styles = {
+            "text": (regular, black, paragraph),
+            "label": (bold, black, paragraph),
+            "title": (NSFont.boldSystemFontOfSize_(13), black, paragraph),
+            "heading": (NSFont.boldSystemFontOfSize_(11), gray, paragraph),
+            "note": (italic, gray, paragraph),
+            "rule": (NSFont.systemFontOfSize_(9), NSColor.tertiaryLabelColor(), cut),
+            "gap": (NSFont.systemFontOfSize_(4), black, paragraph),  # the blank line under a heading, lower than a line of text
+        }
+        result = NSMutableAttributedString.alloc().init()
+        marks = {}
+        starts = dict((piece, mark) for mark, piece in self.marks.items())
+        for index, (text, style) in enumerate(self.pieces):
+            if index in starts:
+                marks[starts[index]] = result.length()
+            font, color, paragraphStyle = styles[style]
+            attributes = {NSFontAttributeName: font, NSForegroundColorAttributeName: color, NSParagraphStyleAttributeName: paragraphStyle}
+            result.appendAttributedString_(NSAttributedString.alloc().initWithString_attributes_(text, attributes))
+        return result, marks
+
+
+def reportDialog(title, text):
+    """A dialog with a StyledText in it, with its styles."""
+    view = NSTextView.alloc().initWithFrame_(NSMakeRect(0, 0, REPORT_WIDTH, 10))
+    view.setEditable_(False)
+    view.setDrawsBackground_(False)
+    view.textStorage().setAttributedString_(text.styled()[0])
+    view.layoutManager().ensureLayoutForTextContainer_(view.textContainer())
+    height = view.layoutManager().usedRectForTextContainer_(view.textContainer()).size.height + 6
+    view.setFrameSize_((REPORT_WIDTH, height))
+    accessory = view
+    if height > REPORT_HEIGHT:
+        accessory = NSScrollView.alloc().initWithFrame_(NSMakeRect(0, 0, REPORT_WIDTH + 16, REPORT_HEIGHT))
+        accessory.setHasVerticalScroller_(True)
+        accessory.setDrawsBackground_(False)
+        accessory.setDocumentView_(view)
+    alert = NSAlert.alloc().init()
+    alert.setMessageText_(title)
+    alert.setAccessoryView_(accessory)
+    return alert
+
+
+def showReport(title, text):
+    """Shows the report at the end. If the dialog with styles cannot be made, as plain text."""
+    try:
+        dialog = reportDialog(title, text)
+    except Exception:
+        Message(text.plain(), title)
+        return
+    dialog.runModal()
+
+
+# ────────────────────────────────────────────────────────────────
 # The window
 # ────────────────────────────────────────────────────────────────
 class SetFontInfoWindow:
-    def __init__(self):
+    def __init__(self, kind=None):
         self.font = Glyphs.font
         if not self.font:
             Message("Please open a font first.", "No font open")
             return
         font = self.font
 
-        self.kind = guessTemplate(font)
+        self.kind = guessTemplate(font) if kind is None else kind  # after a reset, the kind that was chosen
         # The field under the year is the client in a custom font and the designers in a
         # retail font: each kind keeps its own text while the window is open.
         self.whoTexts = ["" for template in TEMPLATES]
@@ -1012,68 +1211,75 @@ class SetFontInfoWindow:
         self.blueScale, self.biggestZone = blueScaleFor(font)
         setIndex, extras = guessGlyphOrder(font)
 
-        left, labelWidth, fieldLeft, right = 15, 125, 145, 500  # the fields end at `right`; the preview is beyond
-        self.w = Window((1010, 790), "Set Font Info", minSize=(860, 790))
+        self.w = Window((1010, 760), "Set Font Info", minSize=(900, 760))
 
-        y = 16
-        self.w.kindLabel = TextBox((left, y + 1, labelWidth, 20), "Font:")
-        self.w.kind = RadioGroup((fieldLeft, y, 260, 22), [template["name"] for template in TEMPLATES], isVertical=False, callback=self.kindChanged)
-        self.w.kind.set(self.kind)
+        # On the left, one tab for each tab of Font Info; on the right, what Font Info will have
+        tabsLeft, tabsWidth = 10, 525
+        self.w.tabs = Tabs((tabsLeft, 10, tabsWidth, -52), TAB_TITLES, callback=self.showSection)
+        self.fontTab, self.mastersTab, self.exportsTab = [self.w.tabs[index] for index in range(len(TAB_TITLES))]
+        left, labelWidth, fieldLeft, right = 10, 125, 140, tabsWidth - 30  # inside a tab
+
+        # ── Font ──
+        tab = self.fontTab
+        y = 14
+        tab.kindLabel = TextBox((left, y + 1, labelWidth, 20), "Font:")
+        tab.kind = RadioGroup((fieldLeft, y, 260, 22), [template["name"] for template in TEMPLATES], isVertical=False, callback=self.kindChanged)
+        tab.kind.set(self.kind)
         y += 36
 
         fieldWidth = right - fieldLeft
-        self.w.familyLabel = TextBox((left, y + 2, labelWidth, 20), "Family name:")
-        self.w.family = EditText((fieldLeft, y, fieldWidth, 22), font.familyName or "", callback=self.updatePreview)
+        tab.familyLabel = TextBox((left, y + 2, labelWidth, 20), "Family name:")
+        tab.family = EditText((fieldLeft, y, fieldWidth, 22), font.familyName or "", callback=self.updatePreview)
         y += 30
 
-        self.w.yearLabel = TextBox((left, y + 2, labelWidth, 20), "Year:")
-        self.w.year = EditText((fieldLeft, y, 80, 22), year, callback=self.updatePreview)
-        self.w.versionLabel = TextBox((fieldLeft + 110, y + 2, 60, 20), "Version:")
-        self.w.version = EditText((fieldLeft + 170, y, 80, 22), versionText(font), callback=self.updatePreview)
+        tab.yearLabel = TextBox((left, y + 2, labelWidth, 20), "Year:")
+        tab.year = EditText((fieldLeft, y, 80, 22), year, callback=self.updatePreview)
+        tab.versionLabel = TextBox((fieldLeft + 110, y + 2, 60, 20), "Version:")
+        tab.version = EditText((fieldLeft + 170, y, 80, 22), versionText(font), callback=self.updatePreview)
         y += 30
 
-        self.w.whoLabel = TextBox((left, y + 2, labelWidth, 20), "")
-        self.w.who = EditText((fieldLeft, y, fieldWidth, 22), self.whoTexts[self.kind], callback=self.updatePreview)
+        tab.whoLabel = TextBox((left, y + 2, labelWidth, 20), "")
+        tab.who = EditText((fieldLeft, y, fieldWidth, 22), self.whoTexts[self.kind], callback=self.updatePreview)
         y += 38
 
         # The data of the foundry: what the font has or, in a font without it, what was used last time
-        self.w.foundryLine = HorizontalLine((left, y, right - left, 1))
+        tab.foundryLine = HorizontalLine((left, y, right - left, 1))
         y += 10
-        self.w.foundryLabel = TextBox((left, y, right - left, 16), "Your foundry. Remembered for the next fonts. (none) is not added to the font.", sizeStyle="small")
+        tab.foundryLabel = TextBox((left, y, right - left, 16), "Your foundry. Remembered for the next fonts. (none) is not added to the font.", sizeStyle="small")
         y += 24
 
-        self.w.designerURLLabel = TextBox((left, y + 2, labelWidth, 20), "Designer URL:")
-        self.w.designerURL = EditText((fieldLeft, y, fieldWidth, 22), readText(font, "designerURL") or self.rememberedFor(self.kind, "designerURL"), callback=self.updatePreview)
+        tab.designerURLLabel = TextBox((left, y + 2, labelWidth, 20), "Designer URL:")
+        tab.designerURL = EditText((fieldLeft, y, fieldWidth, 22), readText(font, "designerURL") or self.rememberedFor(self.kind, "designerURL"), callback=self.updatePreview)
         y += 30
 
-        self.w.manufacturerLabel = TextBox((left, y + 2, labelWidth, 20), "Manufacturer:")
-        self.w.manufacturer = EditText((fieldLeft, y, fieldWidth, 22), readText(font, "manufacturers") or remembered("manufacturer"), callback=self.updatePreview)
+        tab.manufacturerLabel = TextBox((left, y + 2, labelWidth, 20), "Manufacturer:")
+        tab.manufacturer = EditText((fieldLeft, y, fieldWidth, 22), readText(font, "manufacturers") or remembered("manufacturer"), callback=self.updatePreview)
         y += 30
 
-        self.w.manufacturerURLLabel = TextBox((left, y + 2, labelWidth, 20), "Manufacturer URL:")
-        self.w.manufacturerURL = EditText((fieldLeft, y, fieldWidth, 22), readText(font, "manufacturerURL") or remembered("manufacturerURL"), callback=self.updatePreview)
+        tab.manufacturerURLLabel = TextBox((left, y + 2, labelWidth, 20), "Manufacturer URL:")
+        tab.manufacturerURL = EditText((fieldLeft, y, fieldWidth, 22), readText(font, "manufacturerURL") or remembered("manufacturerURL"), callback=self.updatePreview)
         y += 30
 
-        self.w.vendorIDLabel = TextBox((left, y + 2, labelWidth, 20), "Vendor ID:")
-        self.w.vendorID = EditText((fieldLeft, y, 80, 22), readText(font, "vendorID") or remembered("vendorID"), callback=self.updatePreview)
-        self.w.vendorIDNote = TextBox((fieldLeft + 92, y + 4, fieldWidth - 92, 16), "4 characters, registered with Microsoft.", sizeStyle="small")
+        tab.vendorIDLabel = TextBox((left, y + 2, labelWidth, 20), "Vendor ID:")
+        tab.vendorID = EditText((fieldLeft, y, 80, 22), readText(font, "vendorID") or remembered("vendorID"), callback=self.updatePreview)
+        tab.vendorIDNote = TextBox((fieldLeft + 92, y + 4, fieldWidth - 92, 16), "4 characters, registered with Microsoft.", sizeStyle="small")
         y += 30
 
-        self.w.licenseURLLabel = TextBox((left, y + 2, labelWidth, 20), "License URL:")
-        self.w.licenseURL = EditText((fieldLeft, y, fieldWidth, 22), readText(font, "licenseURL") or self.rememberedFor(self.kind, "licenseURL"), callback=self.updatePreview)
+        tab.licenseURLLabel = TextBox((left, y + 2, labelWidth, 20), "License URL:")
+        tab.licenseURL = EditText((fieldLeft, y, fieldWidth, 22), readText(font, "licenseURL") or self.rememberedFor(self.kind, "licenseURL"), callback=self.updatePreview)
         y += 38
 
         # The custom parameters: each one is set only if it is checked
-        self.w.parametersLine = HorizontalLine((left, y, right - left, 1))
+        tab.parametersLine = HorizontalLine((left, y, right - left, 1))
         y += 10
-        self.w.glyphOrderLabel = TextBox((left, y + 2, labelWidth, 20), "Glyph order:")
-        self.w.glyphOrder = PopUpButton((fieldLeft, y, 130, 22), [LEAVE] + [name for name, names in NESTED_SETS], callback=self.updatePreview)
-        self.w.glyphOrder.set(0 if setIndex is None else setIndex + 1)
+        tab.glyphOrderLabel = TextBox((left, y + 2, labelWidth, 20), "Glyph order:")
+        tab.glyphOrder = PopUpButton((fieldLeft, y, 130, 22), [LEAVE] + [name for name, names in NESTED_SETS], callback=self.updatePreview)
+        tab.glyphOrder.set(0 if setIndex is None else setIndex + 1)
         self.extraBoxes = []
         x = fieldLeft + 142
         for index, (name, names) in enumerate(EXTRA_SETS):
             box = CheckBox((x, y + 1, 105, 20), name, value=extras[index], callback=self.updatePreview)
-            setattr(self.w, "extraSet%d" % index, box)
+            setattr(tab, "extraSet%d" % index, box)
             self.extraBoxes.append(box)
             x += 108
         y += 32
@@ -1083,7 +1289,7 @@ class SetFontInfoWindow:
         for index, name in enumerate(CHOSEN_PARAMETERS):
             column, row = divmod(index, rows)
             box = CheckBox((left + column * 245, y + row * 22, 240, 20), name, value=remembered("parameter." + name) != "no", callback=self.updatePreview)
-            setattr(self.w, "parameter%d" % index, box)
+            setattr(tab, "parameter%d" % index, box)
             self.parameterBoxes[name] = box
         if not self.zones:
             self.parameterBoxes["Family Alignment Zones"].enable(False)
@@ -1092,51 +1298,42 @@ class SetFontInfoWindow:
         y += rows * 22 + 10
 
         # The vertical metrics, and what was measured in the font to get them
-        self.w.metricsLine = HorizontalLine((left, y, right - left, 1))
+        tab.metricsLine = HorizontalLine((left, y, right - left, 1))
         y += 10
-        self.w.metrics = CheckBox((left, y, right - left, 20), "Set the vertical metrics", value=remembered("verticalMetrics") != "no", callback=self.updatePreview)
+        tab.metrics = CheckBox((left, y, right - left, 20), "Set the vertical metrics", value=remembered("verticalMetrics") != "no", callback=self.updatePreview)
         if not self.verticalMetrics:
-            self.w.metrics.enable(False)
+            tab.metrics.enable(False)
         y += 26
-        self.w.metricsReport = TextBox((left, y, right - left, 90), "\n".join(metricsReport), sizeStyle="small")
-        y += 94
+        tab.metricsReport = TextBox((left, y, right - left, 90), "\n".join(metricsReport), sizeStyle="small")
 
-        # What every master gets
-        self.w.mastersLine = HorizontalLine((left, y, right - left, 1))
-        y += 10
-        boxes = left + 75
-        self.w.mastersLabel = TextBox((left, y + 1, 70, 20), "Masters:")
-        self.w.masterStems = CheckBox((boxes, y, 70, 20), "Stems", value=remembered("master.stems") != "no", callback=self.updatePreview)
-        self.w.masterIcon = CheckBox((boxes + 75, y, 190, 20), "Master Icon Glyph Name", value=remembered("master.icon") != "no", callback=self.updatePreview)
-        self.w.masterLocation = CheckBox((boxes + 270, y, 125, 20), "Axis Location", value=remembered("master.location") != "no", callback=self.updatePreview)
-        y += 24
+        # ── Masters and Exports: a checkbox for each thing, with what it does ──
+        def choices(tab, intro, choices, prefix, preference):
+            boxes = {}
+            tab.intro = TextBox((left, 14, right - left, 16), intro, sizeStyle="small")
+            y = 42
+            for name, title, explanation in choices:
+                box = CheckBox((left, y, right - left, 20), title, value=remembered(preference + name) != "no", callback=self.updatePreview)
+                setattr(tab, prefix + name, box)
+                setattr(tab, prefix + name + "Note", TextBox((left + 20, y + 21, right - left - 20, 30), explanation, sizeStyle="small"))
+                boxes[name] = box
+                y += 58
+            return boxes
 
-        # What every export gets
-        self.w.exportsLabel = TextBox((left, y + 1, 70, 20), "Exports:")
-        self.exportBoxes = {}
-        for name, title, x, row, width in (
-            ("fileName", "fileName", 0, 0, 90),
-            ("features", "Update Features", 92, 0, 130),
-            ("linking", "Style linking", 224, 0, 110),
-            ("autohint", "Autohint", 336, 0, 85),
-            ("ttf", "TTFAutohint options", 0, 1, 150),
-            ("location", "Axis Location", 152, 1, 105),
-            ("variable", "Variable font names", 259, 1, 150),
-        ):
-            box = CheckBox((boxes + x, y + row * 22, width, 20), title, value=remembered("export." + name) != "no", callback=self.updatePreview)
-            setattr(self.w, "export_" + name, box)
-            self.exportBoxes[name] = box
+        self.masterBoxes = choices(self.mastersTab, "What every master gets. Nothing here is for manual hinting.", MASTER_CHOICES, "master_", "master.")
+        self.exportBoxes = choices(self.exportsTab, "What every export gets. What an export already has is not replaced.", EXPORT_CHOICES, "export_", "export.")
 
-        self.w.previewLabel = TextBox((right + 25, 16, -15, 20), "This is what Font Info will have:")
-        self.w.preview = TextEditor((right + 25, 40, -15, -55), "", readOnly=True)
+        previewLeft = tabsLeft + tabsWidth + 15
+        self.w.previewLabel = TextBox((previewLeft, 14, -15, 20), "This is what Font Info will have:")
+        self.w.preview = TextEditor((previewLeft, 38, -15, -52), "", readOnly=True)
 
-        self.w.note = TextBox((left, -42, -290, 30), "", sizeStyle="small")
+        self.w.resetButton = Button((15, -38, 140, 22), u"Reset Font Info…", callback=self.reset)
+        self.w.note = TextBox((170, -42, -290, 30), "", sizeStyle="small")
         self.w.cancelButton = Button((-275, -38, 110, 22), "Cancel", callback=self.close)
         self.w.applyButton = Button((-145, -38, 130, 22), "Set Font Info", callback=self.apply)
         self.w.setDefaultButton(self.w.applyButton)
 
         # The fields that may stay without a value say so, in gray, until something is written
-        for field in (self.w.designerURL, self.w.manufacturerURL, self.w.vendorID):
+        for field in (tab.designerURL, tab.manufacturerURL, tab.vendorID):
             field.getNSTextField().setPlaceholderString_(NONE)
 
         self.showKind()
@@ -1155,21 +1352,21 @@ class SetFontInfoWindow:
         return any(text and placeholder in text and text != placeholder for key, text in TEMPLATES[self.kind]["info"])
 
     def showKind(self):
-        self.w.whoLabel.set(TEMPLATES[self.kind]["who"] + ":")
-        self.w.licenseURL.getNSTextField().setPlaceholderString_("" if self.needs("(LICENSE URL)") else NONE)
+        self.fontTab.whoLabel.set(TEMPLATES[self.kind]["who"] + ":")
+        self.fontTab.licenseURL.getNSTextField().setPlaceholderString_("" if self.needs("(LICENSE URL)") else NONE)
 
     def kindChanged(self, sender):
         new = sender.get()
         if new == self.kind:
             return
         old = self.kind
-        self.whoTexts[old] = self.w.who.get()
+        self.whoTexts[old] = self.fontTab.who.get()
         # The designer and license URLs follow the kind of font, unless they were written by hand
-        for name, field in (("designerURL", self.w.designerURL), ("licenseURL", self.w.licenseURL)):
+        for name, field in (("designerURL", self.fontTab.designerURL), ("licenseURL", self.fontTab.licenseURL)):
             if self.fields()[name] in ("", self.rememberedFor(old, name)):
                 field.set(self.rememberedFor(new, name))
         self.kind = new
-        self.w.who.set(self.whoTexts[new])
+        self.fontTab.who.set(self.whoTexts[new])
         self.showKind()
         self.updatePreview(None)
 
@@ -1180,15 +1377,15 @@ class SetFontInfoWindow:
             return "" if text.lower() == NONE else text
 
         return {
-            "family": self.w.family.get().strip(),
-            "year": self.w.year.get().strip(),
-            "version": self.w.version.get().strip(),
-            "who": self.w.who.get().strip(),
-            "designerURL": optional(self.w.designerURL),
-            "manufacturer": self.w.manufacturer.get().strip(),
-            "manufacturerURL": optional(self.w.manufacturerURL),
-            "vendorID": optional(self.w.vendorID),
-            "licenseURL": optional(self.w.licenseURL),
+            "family": self.fontTab.family.get().strip(),
+            "year": self.fontTab.year.get().strip(),
+            "version": self.fontTab.version.get().strip(),
+            "who": self.fontTab.who.get().strip(),
+            "designerURL": optional(self.fontTab.designerURL),
+            "manufacturer": self.fontTab.manufacturer.get().strip(),
+            "manufacturerURL": optional(self.fontTab.manufacturerURL),
+            "vendorID": optional(self.fontTab.vendorID),
+            "licenseURL": optional(self.fontTab.licenseURL),
         }
 
     def info(self, fields):
@@ -1224,7 +1421,7 @@ class SetFontInfoWindow:
         Only the ones that are checked in the window."""
         result = []
 
-        setIndex = self.w.glyphOrder.get() - 1  # the first item is "Leave as it is"
+        setIndex = self.fontTab.glyphOrder.get() - 1  # the first item is "Leave as it is"
         if setIndex >= 0:
             extras = [bool(box.get()) for box in self.extraBoxes]
             names = glyphOrder(setIndex, extras)
@@ -1252,36 +1449,38 @@ class SetFontInfoWindow:
 
     def metrics(self):
         """The vertical metrics the font will get: (name, value). Nothing if the checkbox is off."""
-        return self.verticalMetrics if self.w.metrics.get() else []
+        return self.verticalMetrics if self.fontTab.metrics.get() else []
 
-    def masterLines(self):
-        """What the masters will have, as the preview tells it: a block of text for each master.
-        Only what is checked in the window."""
-        stemsOn, iconOn, locationOn = self.w.masterStems.get(), self.w.masterIcon.get(), self.w.masterLocation.get()
+    def masterBlocks(self):
+        """What the masters will have, as the preview tells it: (name of the master, lines) for
+        each master, each line as (label, the pieces of its text). Only what is checked."""
+        on = dict((name, box.get()) for name, box in self.masterBoxes.items())
         blocks = []
         for item in self.mastersPlan:
             lines = []
-            if stemsOn:
+            if on["stems"]:
                 told = []
                 for horizontal, measured, now in item["stems"]:
                     arrow = u"↕" if horizontal else u"↔"
                     if measured is None:
-                        if now is not None:
-                            told.append("%s %s %s (kept: no %s to measure)" % (STROKE_GLYPH, arrow, now, STROKE_GLYPH))
+                        if now is None:
+                            continue
+                        pieces = ["%s %s %s" % (STROKE_GLYPH, arrow, now), note(" (kept: no %s to measure)" % STROKE_GLYPH)]
                     elif now is not None and now != measured:
-                        told.append("%s %s %s — the font has %s" % (STROKE_GLYPH, arrow, measured, now))
+                        pieces = ["%s %s %s" % (STROKE_GLYPH, arrow, measured), note(u" — the font has %s" % now)]
                     else:
-                        told.append("%s %s %s" % (STROKE_GLYPH, arrow, measured))
+                        pieces = ["%s %s %s" % (STROKE_GLYPH, arrow, measured)]
+                    told += ([", "] if told else []) + pieces
                 if told:
-                    lines.append("Stems: " + ", ".join(told))
+                    lines.append(("Stems", told))
             add, now = item["icon"]
-            if iconOn and (add or now):
-                lines.append("Master Icon Glyph Name: %s" % (now or add))
+            if on["icon"] and (add or now):
+                lines.append(("Master Icon Glyph Name", [now or add]))
             locations, incomplete = item["location"]
-            if locationOn and locations:
-                lines.append("Axis Location: " + ", ".join("%s %s" % location for location in locations))
+            if on["location"] and locations:
+                lines.append(("Axis Location", [", ".join("%s %s" % location for location in locations)]))
             if lines:
-                blocks.append("\n".join([item["name"]] + lines))
+                blocks.append((item["name"], lines))
         return blocks
 
     def variableNames(self, fields):
@@ -1290,9 +1489,9 @@ class SetFontInfoWindow:
         family = (fields["family"] + " " + VARIABLE_SUFFIX).strip()
         return family, family, re.sub(r"[^A-Za-z0-9]", "", family)
 
-    def exportLines(self, fields):
-        """What the exports will have, as the preview tells it: a block of text for each export.
-        Only what is checked in the window."""
+    def exportBlocks(self, fields):
+        """What the exports will have, as the preview tells it: (name of the export, lines) for
+        each export, each line as (label, the pieces of its text). Only what is checked."""
         on = dict((name, box.get()) for name, box in self.exportBoxes.items())
         blocks = []
         for item in self.exportsPlan:
@@ -1300,40 +1499,40 @@ class SetFontInfoWindow:
             if item["variable"]:
                 family, fileName, prefix = self.variableNames(fields)
                 if on["variable"]:
-                    lines.append("Family name: %s" % (item["family"] or family))
-                    lines.append("Variable PostScript Name Prefix: %s" % (item["prefix"] or prefix))
+                    lines.append(("Family name", [item["family"] or family]))
+                    lines.append(("Variable PostScript Name Prefix", [item["prefix"] or prefix]))
                 if on["fileName"]:
-                    lines.append("fileName: %s" % (item["fileName"] or fileName))
+                    lines.append(("fileName", [item["fileName"] or fileName]))
                 if lines:
-                    blocks.append("\n".join(["%s (variable font)" % item["name"]] + lines))
+                    blocks.append(("%s (variable font)" % item["name"], lines))
                 continue
             if on["fileName"]:
-                lines.append("fileName: %s" % (item["fileName"] or EXPORT_FILE_NAME))
+                lines.append(("fileName", [item["fileName"] or EXPORT_FILE_NAME]))
             switches = [title for name, title in (("features", "Update Features"), ("autohint", "Autohint")) if on[name]]
             if switches:
-                lines.append(", ".join(switches) + ": on")
+                lines.append((", ".join(switches), ["on"]))
             wanted, now = item["ttf"]
             if on["ttf"] and wanted:
                 stem = re.search(r"--fallback-stem-width=(\S+)", wanted)
-                told = "the ones of the export" if now else "the standard ones"
+                told = ["the ones of the export" if now else "the standard ones"]
                 if stem:
-                    told += ", fallback stem width %s" % stem.group(1)
+                    told[0] += ", fallback stem width %s" % stem.group(1)
                     before = re.search(r"--fallback-stem-width=(\S+)", now or "")
                     if before and before.group(1) != stem.group(1):
-                        told += " — the font has %s" % before.group(1)
-                lines.append("TTFAutohint options: " + told)
+                        told.append(note(u" — the font has %s" % before.group(1)))
+                lines.append(("TTFAutohint options", told))
             locations, incomplete = item["location"]
             if on["location"] and locations:
-                lines.append("Axis Location: " + ", ".join("%s %s" % location for location in locations))
+                lines.append(("Axis Location", [", ".join("%s %s" % location for location in locations)]))
             link, now = item["link"]
             if on["linking"] and link:
                 tell = lambda bold, italic, style: " and ".join(word for word, yes in (("Bold", bold), ("Italic", italic)) if yes) + " of " + style
                 if link == NO_LINK:
-                    lines.append("Style linking: none — the font has %s, which is not right" % tell(*now))
+                    lines.append(("Style linking", ["none", note(u" — the font has %s, which is not right" % tell(*now))]))
                 else:
-                    lines.append("Style linking: " + tell(*link))
+                    lines.append(("Style linking", [tell(*link)]))
             if lines:
-                blocks.append("\n".join([item["name"]] + lines))
+                blocks.append((item["name"], lines))
         return blocks
 
     def metricsInMasters(self):
@@ -1362,60 +1561,92 @@ class SetFontInfoWindow:
             missing.append("a Vendor ID of 4 characters at most, without accents")
         return missing
 
-    def updatePreview(self, sender):
-        fields = self.fields()
-        lines = [
-            "Family Name: " + (fields["family"] or "—"),
-            "Version: " + (fields["version"] or "—"),
-        ]
-        for key, text in self.info(fields):
-            if text is not None:  # what the font will not have is not listed
-                lines.append("%s: %s" % (LABELS[key], text))
+    def previewText(self, fields):
+        """What Font Info will have, in the order of the tabs."""
+        text = StyledText()
+        text.section(TAB_TITLES[0].upper(), mark=0)
+        text.line("Family Name", fields["family"] or u"—")
+        text.line("Version", fields["version"] or u"—")
+        for key, value in self.info(fields):
+            if value is not None:  # what the font will not have is not listed
+                text.line(LABELS[key], value)
 
         def off(name):
-            return " — switched off in the font: it will be switched on" if switchedOff(self.font, name) else ""
+            return [note(u" — switched off in the font: it will be switched on")] if switchedOff(self.font, name) else []
 
         parameters = self.parameters()
         if parameters:
-            lines.append("CUSTOM PARAMETERS")
-            lines += ["%s: %s%s" % (name, told, off(name)) for name, value, told in parameters]
+            text.section("CUSTOM PARAMETERS")
+            for name, value, told in parameters:
+                text.line(name, told, *off(name))
         metrics = self.metrics()
         if metrics:
-            lines.append("VERTICAL METRICS")
+            text.section("VERTICAL METRICS")
             for name, value in metrics:
-                line = "%s: %s" % (name, value)
+                pieces = [str(value)]
                 now = plain(self.font.customParameters[name])
                 if now is not None and now != value:
-                    line += " — the font has %s" % now
-                lines.append(line + off(name))
+                    pieces.append(note(u" — the font has %s" % now))
+                text.line(name, *(pieces + off(name)))
             if self.metricsInMasters():
-                lines.append("The masters have vertical metrics of their own: they will be removed, so that the ones of the font count.")
-        masters = self.masterLines()
-        if masters:
-            lines.append("MASTERS")
-            lines += masters
-        exports = self.exportLines(fields)
-        if exports:
-            lines.append("EXPORTS")
-            lines += exports
-        self.w.preview.set("\n\n".join(lines))
+                text.sentence("The masters have vertical metrics of their own: they will be removed, so that the ones of the font count.", "note")
+        for index, blocks in ((1, self.masterBlocks()), (2, self.exportBlocks(fields))):
+            if blocks:
+                text.section(TAB_TITLES[index].upper(), mark=index)
+                for title, lines in blocks:
+                    text.title(title)
+                    for label, pieces in lines:
+                        text.line(label, *pieces)
+        return text
+
+    def updatePreview(self, sender):
+        fields = self.fields()
+        styled, self.previewMarks = self.previewText(fields).styled()
+        self.w.preview.getNSTextView().textStorage().setAttributedString_(styled)
+        self.showSection(None)
 
         for box in self.extraBoxes:
-            box.enable(self.w.glyphOrder.get() > 0)
+            box.enable(self.fontTab.glyphOrder.get() > 0)
 
         missing = self.missing(fields)
         self.w.note.set("Missing: " + ", ".join(missing) + "." if missing else "")
         self.w.applyButton.enable(not missing)
 
+    def showSection(self, sender):
+        """The preview shows everything, and starts at what the open tab sets."""
+        view = self.w.preview.getNSTextView()
+        start = self.previewMarks.get(self.w.tabs.get(), 0)
+        layout, container = view.layoutManager(), view.textContainer()
+        layout.ensureLayoutForTextContainer_(container)
+        top = 0
+        if start:
+            glyph = layout.glyphIndexForCharacterAtIndex_(start)
+            top = layout.lineFragmentRectForGlyphAtIndex_effectiveRange_(glyph, None)[0].origin.y
+        view.scrollPoint_((0, top))
+
     # ── Buttons ────────────────────────────────────────────────
     def close(self, sender):
         self.w.close()
 
+    def fontIsOpen(self):
+        if self.font in Glyphs.fonts:
+            return True
+        Message("The font this window was opened for is no longer open. Run the script again.", "Font Info not set")
+        self.w.close()
+        return False
+
+    def reset(self, sender):
+        """Leaves Font Info without anything this script sets and opens the window again,
+        as for a font that never had it."""
+        if not self.fontIsOpen() or not confirm("Reset Font Info?", RESET_QUESTION, "Reset"):
+            return
+        resetFontInfo(self.font)
+        self.w.close()
+        SetFontInfoWindow(kind=self.kind)
+
     def apply(self, sender):
         font = self.font
-        if font not in Glyphs.fonts:
-            Message("The font this window was opened for is no longer open. Run the script again.", "Font Info not set")
-            self.w.close()
+        if not self.fontIsOpen():
             return
 
         fields = self.fields()
@@ -1456,7 +1687,7 @@ class SetFontInfoWindow:
         stemsSet, iconsAdded, locationsAdded = [], [], []
         for item in self.mastersPlan:
             master = item["master"]
-            if self.w.masterStems.get():
+            if self.masterBoxes["stems"].get():
                 for horizontal, measured, now in item["stems"]:
                     if measured is None or measured == now:
                         continue
@@ -1471,11 +1702,11 @@ class SetFontInfoWindow:
                     if item["name"] not in stemsSet:
                         stemsSet.append(item["name"])
             add, now = item["icon"]
-            if self.w.masterIcon.get() and add:
+            if self.masterBoxes["icon"].get() and add:
                 master.customParameters["Master Icon Glyph Name"] = add
                 iconsAdded.append(item["name"])
             locations, incomplete = item["location"]
-            if self.w.masterLocation.get() and locations and incomplete:
+            if self.masterBoxes["location"].get() and locations and incomplete:
                 setAxisLocation(font, master, locations)
                 locationsAdded.append(item["name"])
 
@@ -1531,45 +1762,47 @@ class SetFontInfoWindow:
         remember("vendorID", fields["vendorID"])
         for name, box in self.parameterBoxes.items():
             remember("parameter." + name, "yes" if box.get() else "no")
-        remember("verticalMetrics", "yes" if self.w.metrics.get() else "no")
-        remember("master.stems", "yes" if self.w.masterStems.get() else "no")
-        remember("master.icon", "yes" if self.w.masterIcon.get() else "no")
-        remember("master.location", "yes" if self.w.masterLocation.get() else "no")
-        for name, box in self.exportBoxes.items():
-            remember("export." + name, "yes" if box.get() else "no")
+        remember("verticalMetrics", "yes" if self.fontTab.metrics.get() else "no")
+        for preference, boxes in (("master.", self.masterBoxes), ("export.", self.exportBoxes)):
+            for name, box in boxes.items():
+                remember(preference + name, "yes" if box.get() else "no")
 
         self.w.close()
 
         kind = TEMPLATES[self.kind]["name"].lower()
-        report = []
-        if changed:
-            report.append("Set as a %s. Changed: %s." % (kind, ", ".join(changed)))
-        if changedParameters:
-            report.append("Custom parameters set: %s." % ", ".join(changedParameters))
-        if changedMetrics:
-            report.append("Vertical metrics set: %s." % ", ".join(changedMetrics))
-        if removedFromMasters:
-            report.append("Vertical metrics removed from the masters, so that the ones of the font count: %s." % ", ".join(removedFromMasters))
-        if stemsSet:
-            report.append("Stems set in the masters: %s." % ", ".join(stemsSet))
-        if iconsAdded:
-            report.append("Master Icon Glyph Name added to: %s." % ", ".join(iconsAdded))
-        if locationsAdded:
-            report.append("Axis Location added to: %s." % ", ".join(locationsAdded))
+        report = StyledText()
+        if changed or changedParameters or changedMetrics or removedFromMasters:
+            report.section(TAB_TITLES[0].upper())
+            if changed:
+                report.sentence("Set as a %s." % kind)
+                report.line("Changed", ", ".join(changed))
+            if changedParameters:
+                report.line("Custom parameters set", ", ".join(changedParameters))
+            if changedMetrics:
+                report.line("Vertical metrics set", ", ".join(changedMetrics))
+            if removedFromMasters:
+                report.line("Vertical metrics removed from the masters", ", ".join(removedFromMasters), note(u" — so that the ones of the font count"))
+        if stemsSet or iconsAdded or locationsAdded:
+            report.section(TAB_TITLES[1].upper())
+            for what, names in (("Stems set", stemsSet), ("Master Icon Glyph Name added", iconsAdded), ("Axis Location added", locationsAdded)):
+                if names:
+                    report.line(what, ", ".join(names))
         if exportsChanged:
-            told = []
+            report.section(TAB_TITLES[2].upper())
             for what in sorted(exportsChanged):
                 names = exportsChanged[what]
-                told.append("%s: %s" % (what, ", ".join(names) if len(names) <= 3 else "%d exports" % len(names)))
-            report.append("In the exports. " + ". ".join(told) + ".")
-        if not report:
-            report.append("The font already had all the data of a %s. Nothing was changed." % kind)
+                report.line(what, ", ".join(names) if len(names) <= 3 else "%d exports" % len(names))
+        somethingChanged = bool(report.pieces)
+        if not somethingChanged:
+            report.sentence("The font already had all the data of a %s. Nothing was changed." % kind)
         if font.upm != UNITS_PER_EM:
-            report.append(
+            report.section("UNITS PER EM")
+            report.sentence(
                 "Units per Em is %s, not %s. It was left as it is: changing the number alone does not scale the glyphs. To change it, scale the font with the button next to Units per Em in Font Info > Font."
-                % (font.upm, UNITS_PER_EM)
+                % (font.upm, UNITS_PER_EM),
+                "note",
             )
-        Message("\n\n".join(report), "Font Info set" if changed or changedParameters or changedMetrics or removedFromMasters or stemsSet or iconsAdded or locationsAdded or exportsChanged else "Font Info was already right")
+        showReport("Font Info set" if somethingChanged else "Font Info was already right", report)
 
 
 SetFontInfoWindow()

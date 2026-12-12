@@ -755,6 +755,318 @@ G['soft_dotted'] = {
   nota: 'TN lo baja a WARN: "es nuevo y poco conocido; puede dar más dolores de cabeza que beneficios". Decisión tuya.',
 };
 
+// ======================= Más bloques que se repiten (perfiles que no son Type Network)
+const NOTA_GF = 'Es una regla de Google Fonts: solo importa si la familia se va a publicar ahí.';
+const NOTA_MS = 'Es una regla de Microsoft, pensada para las fuentes que vienen con Windows y Office. Para cualquier otra fuente, tomala como una sugerencia.';
+const NOTA_MT = 'Es una regla de Monotype: solo importa si la fuente se entrega a Monotype.';
+const NOTA_FW = 'Es una regla de Fontwerk: solo importa si la fuente se entrega a Fontwerk.';
+const NOTA_ISO = 'ISO 15008 trata de la legibilidad de las pantallas dentro del auto. Pasar este chequeo no garantiza que se cumpla la norma, y solo importa si la fuente es para ese uso.';
+
+const repoGF = (archivo, que) => `Este chequeo no mira la fuente: lee \`${archivo}\`, un archivo que va junto a las fuentes en la carpeta de la familia del repositorio google/fonts. No hay nada que cambiar en Glyphs.
+
+${que}
+
+Solo corre cuando ese archivo se suelta junto con las fuentes.`;
+
+const metricasGF = (v) => `Google Fonts pide el mismo esquema que Type Network, con una condición más: \`hheaAscender\` + |\`hheaDescender\`| tiene que estar entre el 120 % y el 200 % de las unidades por em (por encima del 150 % es un WARN).
+
+${metricasVerticales(v)}`;
+
+const statGlyphs = (v) => `Glyphs arma la tabla STAT solo a partir de los ejes (${P(v).font} > **Axes**), el **Style Name** de cada export y el **Axis Location** de masters y exports. Lo que se puede ajustar, en ${P(v).exports} > el export > ${P(v).params}:
+- **Style Name as STAT entry** (valor: la etiqueta del eje, p. ej. \`wght\`): usa el nombre de ese export como nombre de su valor en ese eje.
+- **Elidable STAT Axis Value Name** (valor: la etiqueta del eje): marca ese nombre como uno que se puede omitir (el "Regular" de cada eje).`;
+
+const fsTypeGlyphs = (v, valor) => `${P(v).font} > ${P(v).params}: agregá **fsType** y elegí ${valor}. También se puede poner por export en ${P(v).exports}.`;
+
+const pesoGlyphs = (v) => `${P(v).exports} > seleccioná el export > **Weight Class** (en ${P(v).props}): elegí el peso que corresponde al nombre; el campo también acepta el número. En una fuente variable, el valor sale del export que está en el origen.`;
+
+// ======================= Chequeos universales, de OpenType y de contornos que suman los motores más nuevos
+G['STAT_strings'] = { titulo: 'Textos de STAT', que: 'En STAT, la palabra "Italic" solo puede nombrar valores del eje ital.', pasos: (v) => `Suele pasar en el archivo itálico de una familia: los nombres del eje de peso salen como "Light Italic", "Bold Italic"…
+
+${statGlyphs(v)}
+
+Para que "Italic" no quede en los nombres de peso, dale a la familia un eje Italic (mirá \`opentype/STAT/ital_axis\`), así Glyphs pone esa palabra en su propio eje.` };
+G['alt_caron'] = {
+  titulo: 'Ľ ď ľ ť armadas con el acento equivocado',
+  que: 'Lcaron, dcaron, lcaron y tcaron tienen que usar el caron vertical (parece una cuña chica o un apóstrofo), no el caron normal, una coma ni una comilla.',
+  pasos: (v) => `1. ${P(v).addGlyphs}: agregá \`caroncomb.alt\` y dibujá el caron vertical (más angosto y más derecho que un apóstrofo).
+2. Seleccioná \`Lcaron\`, \`dcaron\`, \`lcaron\` y \`tcaron\` y rearmalos: **Glyph > Create Composite**. Con \`caroncomb.alt\` en la fuente, Glyphs lo usa solo.
+3. Revisá la posición (ancla \`topright\` en las letras base) y el espaciado después del acento, en todos los masters.`,
+  nota: 'Es WARN. Importa para el checo y el eslovaco.',
+};
+G['cjk_chws_feature'] = { titulo: 'Fuente CJK sin chws ni vchw', que: 'Las fuentes CJK deberían tener los features de espaciado contextual chws y vchw.', pasos: (v) => `Solo para fuentes CJK. Agregá los features en ${P(v).features}, o agregalos después de exportar con la utilidad \`chws_tool\` que nombra el texto de abajo.`, nota: 'Es WARN y no aplica a las fuentes latinas.' };
+G['cjk_not_enough_glyphs'] = { titulo: 'Pocos caracteres CJK en la fuente', que: 'La fuente tiene algunos caracteres CJK, pero menos de 150 (el set CJK más chico, kana).', pasos: (v) => `Si la fuente no es CJK, probablemente esos caracteres estén codificados por error: buscá los glifos de la lista y corregí o quitá su valor Unicode en ${P(v).glyphInfo}. Si es CJK, completá el set.` };
+G['cmap/format_12'] = { titulo: 'cmap formato 12 mal armado', que: 'Una subtabla cmap de formato 12 tiene que contener caracteres más allá de U+FFFF, y también todos los caracteres de la subtabla de formato 4.', pasos: compilador };
+G['color_cpal_brightness'] = {
+  titulo: 'Capas de color demasiado oscuras o demasiado claras',
+  que: 'En una fuente COLRv0 los colores son fijos: una capa muy oscura desaparece sobre fondo oscuro, y una muy clara sobre fondo blanco.',
+  pasos: (v) => `1. ${P(v).font} > ${P(v).params} > **Color Palettes**: cambiá los colores que lista el mensaje por otros de brillo medio.
+2. Si una capa tiene que tomar el color del texto, no le des un color de la paleta: usá el color del texto (foreground) para esa capa.
+3. Reexportá.`,
+  nota: 'Es WARN y solo aplica a las fuentes de color.',
+};
+G['empty_glyph_on_gid1_for_colrv0'] = {
+  titulo: 'COLRv0: el segundo glifo tiene que estar vacío',
+  que: 'Windows 10 pinta el glifo de la posición 1 (justo después de .notdef) encima de otros glifos en las fuentes COLR versión 0. Un glifo vacío ahí lo evita.',
+  pasos: (v) => `${P(v).font} > ${P(v).params} > **glyphOrder**: poné \`.notdef\` primero y un glifo vacío justo después (\`space\`, por ejemplo). Reexportá.`,
+  nota: 'Solo para fuentes de color COLRv0.',
+};
+G['file_size'] = {
+  titulo: 'El archivo es demasiado grande',
+  que: 'Los archivos de fuente muy grandes tardan en servirse y en cargarse. El mensaje da el tamaño y el límite del perfil.',
+  pasos: (v) => `Lo que vuelve pesado un archivo, de más a menos:
+1. El **hinting** en TTF: exportá sin él, o achicá el rango en **TTFAutohint options** (mirá \`hinting_impact\`).
+2. **Muchos masters o ejes** en una fuente variable: revisá que cada master haga falta.
+3. **Contornos descompuestos**: en TTF dejá las letras acentuadas como componentes (sin el parámetro **Decompose Components**).
+4. **Glifos que no hacen falta** en esta versión: **Remove Glyphs** o **Export Glyphs** en el export.`,
+};
+G['hinting_impact'] = { titulo: 'Cuánto pesa el hinting', que: 'Informativo: compara el tamaño del archivo con y sin hinting.', pasos: (v) => `No hay nada que corregir. Si el hinting ocupa demasiado del archivo, achicá el rango de tamaños en **TTFAutohint options** (${P(v).exports} > el export > ${P(v).params}) o exportá sin hinting.` };
+G['math_signs_width'] = {
+  titulo: 'Signos matemáticos con anchos distintos',
+  que: 'Los signos matemáticos (+ − × ÷ = < > ± ≈ ≠ ≤ ≥ …) suelen compartir un mismo ancho, idealmente el de las cifras tabulares.',
+  pasos: (v) => `1. Elegí el ancho (el mensaje da el más común).
+2. En cada signo, poné el mismo ancho: con todos seleccionados, escribilo en el campo de ancho de ${P(v).paletaInfo}, o vinculalos con una clave de métricas (\`=plus\` en el campo de ancho).
+3. Centrá el dibujo y repetí en todos los masters.`,
+  nota: 'Es WARN: una convención, no una regla.',
+};
+G['name/no_copyright_on_description'] = { titulo: 'Copyright dentro de la descripción', que: 'La descripción (nameID 10) no debe llevar el aviso de copyright: eso va en el nameID 0.', pasos: (v) => `${P(v).font} > ${P(v).props}: pasá el texto del copyright de **Descriptions** a **Copyrights**. Revisá también los exports.` };
+G['opentype/family/panose_familytype'] = { titulo: 'El tipo de familia PANOSE difiere entre estilos', que: 'El primer número PANOSE (tipo de familia: 2 Latin Text, 3 Script, 4 Decorative, 5 Symbol) tiene que ser el mismo en toda la familia.', pasos: (v) => `${P(v).font} > ${P(v).params} > **panose**: poné el mismo primer valor en todos los archivos .glyphs de la familia. Si un export tiene su propio parámetro **panose** (${P(v).exports}), hacelo coincidir o quitalo.` };
+G['opentype/vendor_id'] = { titulo: 'El vendor ID difiere de la configuración', que: 'OS/2.achVendID tiene que ser el que está escrito en el archivo de configuración del chequeo.', pasos: (v) => `${P(v).font} > ${P(v).params} > **vendorID**: los cuatro caracteres de tu fundidora.`, nota: 'Sin archivo de configuración este chequeo no corre.' };
+G['os2_metrics_match_hhea'] = { titulo: 'Las métricas de OS/2 y hhea difieren', que: 'typoAscender/typoDescender/typoLineGap tienen que ser iguales a hheaAscender/hheaDescender/hheaLineGap, así el interlineado es el mismo en Mac, Windows y Linux.', pasos: metricasVerticales, nota: 'En una fuente que ya está publicada, cambiar estos valores mueve las líneas en los documentos de quienes la usan.' };
+G['outline_direction'] = {
+  titulo: 'Dirección de los contornos',
+  que: 'El contorno exterior de cada glifo tiene que ir para un lado y las contraformas para el otro. Con la dirección equivocada algunos programas rellenan las contraformas o dejan la letra vacía.',
+  pasos: (v) => `1. Abrí los glifos de la lista (copiá los nombres del mensaje y pegalos en una pestaña nueva como \`/a/b/c\`).
+2. **Path > Correct Path Direction** (⇧⌘R). Con ⌥ apretada el menú ofrece **Correct Path Direction for all Masters**.
+3. Para hacer toda la fuente: seleccioná todos los glifos en la vista de fuente y corré el mismo comando.
+4. Revisá los glifos donde una forma está dentro de otra a propósito (\`®\`, \`©\`, \`@\`): ahí la dirección se pone a mano con **Path > Reverse Contours**.`,
+};
+G['overlapping_path_segments'] = {
+  titulo: 'Segmentos de contorno uno encima de otro',
+  que: 'Dos segmentos comparten las mismas coordenadas: generalmente un contorno pegado dos veces, o un segmento que va y vuelve por la misma línea.',
+  pasos: (v) => contornos(v, 'Borrá el contorno duplicado, o unificá las formas con **Path > Remove Overlap** (⇧⌘O). Si un segmento se dobla sobre sí mismo, borrá el punto de más.'),
+};
+G['varfont/unsupported_axes'] = { titulo: 'Fuente variable con un eje ital', que: 'Chrome todavía no soporta el eje ital, así que este chequeo pide fuentes variables sin él.', pasos: (v) => `Si la romana y la itálica están en la misma fuente variable, exportalas como dos archivos (un .glyphs o un Variable Font Setting para cada una). Si el eje está solo para rotular la tabla STAT (mirá \`opentype/STAT/ital_axis\`), este chequeo y ese piden cosas opuestas: decidí según adónde va la fuente.`, nota: 'Google Fonts quiere la itálica como un archivo aparte. Type Network acepta fuentes con un eje ital.' };
+G['vtt_volt_data'] = { titulo: 'Datos fuente de VTT o VOLT', que: 'Las tablas fuente de Visual TrueType (TSI*) y de VOLT no deben viajar en la fuente final.', pasos: (v) => `Glyphs no las escribe. Vienen de hacer el hinting o editar la fuente con esas herramientas después de exportar: usá su opción "ship", o reexportá desde Glyphs.` };
+
+// ======================= Font Bureau
+G['fontbureau/ytlc_sanity'] = { titulo: 'Eje YTLC con valores inusuales', que: 'En el eje paramétrico YTLC (x-height), Font Bureau espera valores en milésimas del em, igual que la x-height misma.', pasos: (v) => `${P(v).masters} > cada master > **Axis Location** (en ${P(v).params}): poné para YTLC la x-height real de ese master, en unidades de un em de 1000 (una x-height de 500 → 500).`, nota: 'Solo para fuentes con ejes paramétricos.' };
+
+// ======================= ISO 15008 (pantallas dentro del auto)
+G['iso15008/proportions'] = { titulo: 'Proporciones de la H', que: 'El ancho de la H dividido por su altura tiene que estar entre 0,65 y 0,80.', pasos: (v) => `Es una decisión de diseño: ensanchá o angostá las mayúsculas (y con ellas el resto de la fuente) hasta que la H caiga en ese rango. Revisá todos los masters.`, nota: NOTA_ISO };
+G['iso15008/stem_width'] = { titulo: 'Peso de las astas', que: 'El ancho del asta dividido por la altura de la ascendente tiene que estar entre 0,10 y 0,20: ni muy fina ni muy negra.', pasos: (v) => `Es una decisión de diseño. Para uso en el auto exportá solo los pesos que caen en ese rango (de Regular a SemiBold, normalmente), o agregá un export hecho para eso.`, nota: NOTA_ISO };
+G['iso15008/intercharacter_spacing'] = { titulo: 'Espacio entre letras', que: 'Entre dos astas verticales ("ll") tiene que haber 150–240 % del ancho del asta; entre una diagonal y una vertical ("vl") al menos 85 %; dos diagonales ("vv") no deben tocarse.', pasos: (v) => `1. Revisá los sidebearings de \`l\` y \`v\` (y el kerning de \`vv\` y \`vl\`) en ${P(v).paletaInfo} y en **Window > Kerning**.
+2. Si la fuente está ajustada a propósito, hacé una versión más abierta para este uso: un export con un filtro que sume tracking, o un master espaciado para eso.`, nota: NOTA_ISO };
+G['iso15008/interword_spacing'] = { titulo: 'Ancho del espacio', que: 'El espacio tiene que medir entre el 250 % y el 300 % del hueco entre la l y la m.', pasos: (v) => `Cambiá el ancho de \`space\` (y de \`nbspace\`, con la clave \`=space\`) en todos los masters. El mensaje da los valores medidos.`, nota: NOTA_ISO };
+G['iso15008/interline_spacing'] = { titulo: 'Interlineado', que: 'Entre la parte de abajo de las descendentes de una línea y la parte de arriba de las ascendentes de la siguiente tiene que haber al menos el ancho de un asta.', pasos: (v) => `Subí \`typoAscender\`/\`hheaAscender\` o bajá \`typoDescender\`/\`hheaDescender\` hasta que exista ese espacio.
+
+${metricasVerticales(v)}`, nota: NOTA_ISO };
+
+// ======================= Fontwerk
+G['fontwerk/embedding_bit'] = { titulo: 'El embedding (fsType) no es Preview & Print', que: 'Fontwerk pide OS/2.fsType = 4, Preview & Print embedding.', pasos: (v) => fsTypeGlyphs(v, '**Preview & Print embedding** solamente'), nota: NOTA_FW };
+G['fontwerk/glyph_coverage'] = { titulo: 'Falta el set mínimo de caracteres de Fontwerk', que: 'Fontwerk pide al menos los caracteres de su set "FW LAT Std". El mensaje lista los que faltan.', pasos: (v) => `1. Copiá los nombres de la lista.
+2. ${P(v).addGlyphs}: pegalos y hacé clic en **Generate**.
+3. Dibujalos; los compuestos los arma Glyphs.
+
+La dirección del texto de abajo tiene el set como archivo de filtro de Glyphs, para ver en la vista de fuente qué falta.`, nota: NOTA_FW };
+G['fontwerk/name_consistency'] = { titulo: 'Nombres escritos distinto dentro de la tabla name', que: 'Familia + estilo tienen que leerse igual en cada par: nameID 1 + 2, nameID 4, nameID 16 + 17 y nameID 21 + 22 ("Regular" puede omitirse).', pasos: nombresExport, nota: 'La causa habitual es un nombre puesto a mano en un lugar (un Full Name o un Typographic Family Name escrito distinto). Quitar la propiedad hecha a mano y dejar que Glyphs arme los nombres lo arregla.' };
+G['fontwerk/name_entries'] = { titulo: 'Las entradas de la tabla name difieren de la configuración', que: 'Las entradas name que lista el archivo de configuración del chequeo tienen que estar en la fuente, con ese texto exacto.', pasos: (v) => `${P(v).font} > ${P(v).props}: corregí la propiedad que nombra el mensaje (Copyrights, Trademarks, Manufacturers, Designers, Licenses, las URLs…). La tabla de qué propiedad es cada nameID está en \`typenetwork/name/mandatory_entries\`.`, nota: 'Sin archivo de configuración este chequeo no corre.' };
+G['fontwerk/weightclass'] = { titulo: 'usWeightClass no coincide con el nombre del peso (Fontwerk)', que: 'Hairline 1–99, Thin 100, XLight 200, Light 300, Regular 400, Medium 500, SemiBold 600, Bold 700, XBold 800, Black 900, XBlack 901–1000.', pasos: pesoGlyphs, nota: NOTA_FW };
+
+// ======================= Microsoft
+G['microsoft/STAT_axis_values'] = { titulo: 'Valores repetidos en STAT', que: 'En cada eje, cada valor de la tabla STAT tiene que aparecer una sola vez.', pasos: (v) => `Dos exports comparten un lugar en un eje con nombres distintos, o el mismo nombre está en dos lugares.
+
+${statGlyphs(v)}
+
+Revisá el **Axis Location** de los exports: dos exports que deberían compartir un valor en un eje (Bold y Bold Italic en el eje de peso) tienen que tener exactamente el mismo número.`, nota: NOTA_MS };
+G['microsoft/STAT_table_axis_order'] = { titulo: 'Orden de los ejes en STAT', que: 'Microsoft espera los ejes de STAT en un orden fijo: tamaño óptico, ancho, peso, inclinación, itálica.', pasos: (v) => `${P(v).font} > **Axes**: reordená arrastrando (opsz, wdth, wght, slnt, ital). Glyphs escribe fvar y STAT en ese orden. Reexportá.`, nota: NOTA_MS };
+G['microsoft/STAT_table_eliding_bit'] = { titulo: 'STAT: los nombres "normales" no están marcados como omitibles', que: 'Los nombres que significan "normal" en cada eje (Regular, Normal, Roman, Upright) tienen que estar marcados como omitibles, para que el estilo se llame "Bold" y no "Bold Regular".', pasos: (v) => `En ${P(v).exports}, en el export que está en el valor normal del eje (el Regular), agregá en ${P(v).params} **Elidable STAT Axis Value Name** con la etiqueta del eje (\`wght\`). Agregá uno por cada eje en el que ese export sea el normal (\`wdth\`, \`ital\`…).`, nota: NOTA_MS };
+G['microsoft/fvar_STAT_axis_ranges'] = { titulo: 'Instancias con nombre fuera de los rangos de STAT', que: 'Cada valor de una instancia con nombre tiene que caer dentro de un rango de la tabla STAT, y de uno solo.', pasos: (v) => `Revisá que cada export de la fuente variable esté en un lugar que tenga nombre: el **Axis Location** de cada export tiene que coincidir con los valores que Glyphs escribe en STAT (los lugares de los otros exports en ese eje). Un export en un lugar intermedio raro no tiene rango propio.
+
+${reexportar(v)}`, nota: NOTA_MS };
+G['microsoft/copyright'] = { titulo: 'Sin copyright', que: 'El copyright (nameID 0) tiene que existir y no estar vacío.', pasos: (v) => `${P(v).font} > ${P(v).props} > **Copyrights**: escribilo (p. ej. \`Copyright © 2026 Foundry. All rights reserved.\`).` };
+G['microsoft/fstype'] = { titulo: 'El embedding (fsType) no es Editable', que: 'Microsoft pide OS/2.fsType = 8, Editable embedding.', pasos: (v) => fsTypeGlyphs(v, '**Editable embedding** solamente'), nota: NOTA_MS };
+G['microsoft/license_description'] = { titulo: 'Descripción de la licencia', que: 'La descripción de la licencia (nameID 13) tiene que llevar el texto que Microsoft usa en sus propias fuentes.', pasos: (v) => `${P(v).font} > ${P(v).props} > **Licenses**.`, nota: 'Espera el texto de licencia de las fuentes que publica Microsoft. Para fuentes propias, con licencia propia, este FAIL se puede ignorar.' };
+G['microsoft/manufacturer'] = { titulo: 'Sin fabricante', que: 'El fabricante (nameID 8) tiene que existir y no estar vacío.', pasos: (v) => `${P(v).font} > ${P(v).props} > **Manufacturers**: el nombre de la fundidora.` };
+G['microsoft/office_ribz_req'] = { titulo: 'Office: Regular, Bold, Italic, Bold Italic', que: 'Para Office, el nameID 2 solo puede ser Regular, Italic, Bold o Bold Italic. Cualquier otra palabra de estilo (Light, SemiBold, Condensed…) tiene que estar en el nombre de la familia, nameID 1.', pasos: nombresExport, nota: 'Es lo que hace Glyphs por defecto: un export "Light" recibe nameID 1 "Familia Light" y nameID 2 "Regular". Si falla, buscá un Style Map Style Name puesto a mano.' };
+G['microsoft/trademark'] = { titulo: 'Sin trademark', que: 'El trademark (nameID 7) tiene que existir y no estar vacío.', pasos: (v) => `${P(v).font} > ${P(v).props} > **Trademarks** (p. ej. \`Family is a trademark of Foundry.\`).` };
+G['microsoft/vendor_url'] = { titulo: 'URL del fabricante', que: 'La URL del fabricante (nameID 11) tiene que apuntar a microsoft.com.', pasos: (v) => `${P(v).font} > ${P(v).props} > **Manufacturer URL**.`, nota: 'Solo tiene sentido para las fuentes que publica Microsoft. En tus propias fuentes la URL es la de tu fundidora, y este FAIL se puede ignorar.' };
+G['microsoft/version'] = { titulo: 'Formato del texto de versión', que: 'La versión (nameID 5) tiene que empezar con "Version X.YY", con dígitos.', pasos: (v) => `Poné la versión ${P(v).version}. Si hay un parámetro **versionString** en ${P(v).font} > ${P(v).params}, tiene que empezar con \`Version %d.%03d\` (Glyphs completa los números); quitá cualquier texto que haya antes.` };
+G['microsoft/vertical_metrics'] = { titulo: 'Las métricas hhea y win difieren (sin Use Typo Metrics)', que: 'Cuando Use Typo Metrics está apagado, hheaAscender tiene que ser igual a winAscent, hheaDescender igual a winDescent y hheaLineGap tiene que ser 0.', pasos: (v) => `Hay dos salidas:
+1. Activá **Use Typo Metrics** (${P(v).font} > ${P(v).params}) y seguí el esquema de abajo; entonces el chequeo no aplica.
+2. Dejalo apagado y poné, en cada master, \`hheaAscender\` = \`winAscent\`, \`hheaDescender\` = −\`winDescent\`, \`hheaLineGap\` = 0.
+
+${metricasVerticales(v)}` };
+G['name_id_1'] = { titulo: 'Sin nombre de familia (nameID 1)', que: 'La tabla name tiene que tener un nameID 1.', pasos: (v) => `Glyphs siempre lo escribe a partir de ${P(v).familyName} en ${P(v).font}. Si falta, el nombre de la familia está vacío o lo reemplaza un **Name Table Entry** puesto a mano. ${reexportar(v)}` };
+G['name_id_2'] = { titulo: 'Sin nombre de estilo (nameID 2)', que: 'La tabla name tiene que tener un nameID 2.', pasos: (v) => `Glyphs siempre lo escribe a partir del **Style Name** del export y su Style Linking (${P(v).exports}). Si falta, revisá que el export tenga un Style Name. ${reexportar(v)}` };
+G['name_length_req'] = { titulo: 'Familia + estilo con más de 31 caracteres', que: 'Para Office, el nombre de la familia y el del estilo juntos tienen que tener 31 caracteres o menos.', pasos: (v) => `Poné nombres más cortos para Windows en ${P(v).exports} > ${P(v).props} > ${P(v).smFam}, o abreviá los estilos (ExtraBold → ExBold, Condensed → Cond).` };
+G['tnum_glyphs_equal_widths'] = { titulo: 'Cifras tabulares con anchos distintos', que: 'Todos los glifos que el feature tnum pone en su lugar tienen que tener el mismo ancho.', pasos: (v) => `1. Seleccioná los glifos tabulares (\`.tf\`, \`.tosf\`; buscá "tf" en la vista de fuente).
+2. Con todos seleccionados, escribí el ancho en el campo de ancho de ${P(v).paletaInfo}.
+3. Repetí en todos los masters. Mirá también \`typenetwork/family/tnum_horizontal_metrics\`.` };
+
+// ======================= Monotype
+G['monotype/DSIG'] = { titulo: 'Sin tabla DSIG', que: 'Monotype pide una tabla DSIG (firma digital); alcanza con una vacía.', pasos: (v) => `${P(v).font} > ${P(v).params}: agregá **Export DSIG Table** y dejalo **activado** (también se puede poner por export).${v === 'g4' ? ' Glyphs 4 ya la exporta por defecto en TrueType; el parámetro hace falta para OTF.' : ''}`, nota: 'El chequeo universal `dsig` pide lo contrario (sin DSIG). Monotype es la excepción.' };
+G['monotype/GSUB/feature_dependencies'] = { titulo: 'subs sin sinf (o al revés)', que: 'Los subíndices (subs) y los inferiores científicos (sinf) van juntos: si la fuente tiene uno, tiene que tener el otro.', pasos: (v) => `${P(v).features}: con los glifos inferiores en la fuente (\`.subs\` o \`.sinf\`, o \`zeroinferior\`…), hacé clic en **Update** y Glyphs escribe los dos features. Si aparece uno solo, agregá el otro a mano con las mismas sustituciones.`, nota: NOTA_MT };
+G['monotype/GSUB/stylistic_set_names'] = { titulo: 'Nombres de sets estilísticos fuera de la lista de Monotype', que: 'Monotype tiene una lista de nombres para los sets estilísticos, para que se lean igual en todas sus fuentes.', pasos: (v) => `${P(v).features} > el feature \`ss01\`…\`ss20\`: en el bloque \`featureNames\` al principio de su código (mirá \`stylisticset_description\`), usá uno de los nombres que sugiere el mensaje. Si el nombre menciona alternativas de una letra, ese glifo tiene que estar en la fuente.`, nota: NOTA_MT };
+G['monotype/OS2/fsselection_subfamily'] = { titulo: 'fsSelection no coincide con el nombre del estilo (nameID 2)', que: 'Los bits Bold e Italic de OS/2.fsSelection tienen que decir lo mismo que el nameID 2: "Bold" ↔ bit de negrita, "Italic" ↔ bit de itálica.', pasos: nombresExport, nota: NOTA_MT };
+G['monotype/OS2/fstype'] = { titulo: 'Embedding (fsType) para Monotype', que: 'Fuentes retail: Preview & Print embedding (4). Fuentes custom, en la mayoría de los casos: Editable embedding (8).', pasos: (v) => fsTypeGlyphs(v, '**Preview & Print embedding** (retail) o **Editable embedding** (custom)'), nota: NOTA_MT };
+G['monotype/OS2/weightclass'] = { titulo: 'usWeightClass no coincide con el nombre del peso (Monotype)', que: 'Hairline 50, Thin 100, ExtraLight 200, Light 300, Regular 400, Medium 500, SemiBold 600, Bold 700, ExtraBold 800, Black 900, ExtraBlack 950.', pasos: pesoGlyphs, nota: NOTA_MT };
+G['monotype/OS2/widthclass'] = { titulo: 'usWidthClass no coincide con el nombre del ancho', que: 'ExtraCompressed 1, Compressed 2, Condensed 3, SemiCondensed 4, normal 5, SemiExtended 6, Extended 7, Wide 8, ExtraWide 9.', pasos: (v) => `${P(v).exports} > seleccioná el export > **Width Class** (en ${P(v).props}): elegí el ancho que corresponde al nombre.`, nota: NOTA_MT };
+G['monotype/STAT/axis_value_names'] = { titulo: 'Nombres repetidos en STAT', que: 'El mismo nombre aparece en más de un valor de la tabla STAT, así que los menús de las fuentes muestran entradas ambiguas.', pasos: (v) => `El caso típico es "Regular" usado como valor normal de dos ejes (peso y ancho). Solo uno de los dos tiene que quedar visible:
+
+${statGlyphs(v)}`, nota: NOTA_MT };
+G['monotype/STAT/elided_fallback_name'] = { titulo: 'STAT: nombre de respaldo', que: 'El nombre que STAT usa cuando se omiten todos los demás (elidedFallbackNameID) tiene que existir y ser igual al nombre del estilo (nameID 2).', pasos: compilador, nota: NOTA_MT };
+G['monotype/STAT/fvar_axis_names'] = { titulo: 'Los nombres de los ejes difieren entre fvar y STAT', que: 'Cada eje tiene que llamarse igual en fvar y en STAT.', pasos: (v) => `Los dos nombres salen de ${P(v).font} > **Axes** > el nombre del eje, así que normalmente coinciden. ${reexportar(v)}`, nota: NOTA_MT };
+G['monotype/cmap/bmp_has_cmap_format4_subtable'] = { titulo: 'Sin cmap de formato 4', que: 'Una fuente con caracteres solo hasta U+FFFF tiene que tener una subtabla cmap de formato 4.', pasos: compilador };
+G['monotype/cmap/recordings_and_subtables'] = { titulo: 'Registros y formatos del cmap', que: 'El cmap tiene que tener un registro Unicode (plataforma 0 o 3) y cada uno en su formato: 4 para el plano básico, 12 para el repertorio completo.', pasos: compilador };
+G['monotype/cmap/required_codepoints'] = {
+  titulo: 'Faltan caracteres de control',
+  que: 'Monotype pide NULL (U+0000), CR (U+000D), el guion blando (U+00AD) y el espacio de ancho cero sin separación (U+FEFF) en el cmap.',
+  pasos: (v) => `1. ${P(v).addGlyphs}: \`NULL\`, \`CR\`, \`softhyphen\` y \`uniFEFF\`.
+2. Dejalos vacíos. \`NULL\` y \`uniFEFF\` con ancho 0; \`CR\` con el ancho del espacio; \`softhyphen\` como componente de \`hyphen\`.
+3. Revisá en ${P(v).glyphInfo} que cada uno tenga su valor Unicode.`,
+  nota: 'El chequeo universal `soft_hyphen` avisa cuando U+00AD está. Monotype lo pide: es la excepción.',
+};
+G['monotype/filename'] = { titulo: 'Nombre de archivo fuera de las reglas de Monotype', que: 'Nombres de archivo cortos y simples, con la extensión que corresponde a los contornos de adentro (.otf para CFF, .ttf para TrueType).', pasos: (v) => `${P(v).exports} > el export > ${P(v).params} > **fileName** (sin la extensión): solo letras, dígitos y guiones, p. ej. \`Family-BoldItalic\`. En el Variable Font Setting, el mismo parámetro.`, nota: NOTA_MT };
+G['monotype/gasp'] = { titulo: 'Tabla gasp para Monotype', que: 'Monotype pide una tabla gasp versión 1, con escala de grises y suavizado simétrico en los tamaños chicos.', pasos: (v) => `Solo para TrueType con hinting. ${P(v).font} > ${P(v).params} > **GASP Table**: poné los dos umbrales de tamaño como pide el mensaje. Glyphs escribe la tabla gasp solo cuando el TTF se exporta con hinting.`, nota: NOTA_MT };
+G['monotype/legacy_kern_table'] = { titulo: 'TrueType sin tabla kern', que: 'Algunos programas (PowerPoint, sobre todo) ignoran el kerning de GPOS: Monotype pide a los TTF estáticos también la tabla kern vieja.', pasos: (v) => `${P(v).exports} > cada export TrueType > ${P(v).params}: agregá **Export kern Table**. La tabla vieja tiene lugar para pocos pares: Glyphs escribe los que entran.`, nota: NOTA_MT };
+G['monotype/name/mac_windows_match'] = { titulo: 'Los nombres de Mac y de Windows difieren', que: 'Si la fuente tiene registros de nombre de Mac (plataforma 1), cada uno tiene que decir lo mismo que su registro de Windows.', pasos: (v) => `Glyphs no escribe los nombres de Mac si no se lo pedís. Sacalos (el parámetro **Export Mac Name Table Entries** apagado, en ${P(v).font} > ${P(v).params}) o buscá un **Name Table Entry** puesto a mano para la plataforma 1 con otro texto.` };
+G['monotype/name/style_in_family_name'] = { titulo: 'Palabras de estilo dentro del nombre de la familia', que: 'El nameID 1 no debe contener "Regular". "Bold" e "Italic" pueden estar solo si no están también en el nameID 2. "Book", "Ultra", "Normal" y "Roman" son anticuados y dan un WARN.', pasos: nombresExport, nota: 'Rompe el style linking de Office. La causa habitual es un Style Map Family Name escrito a mano.' };
+G['monotype/table_alignment'] = { titulo: 'Tablas no alineadas a 4 bytes', que: 'Todas las tablas del archivo tienen que empezar en un múltiplo de 4 bytes.', pasos: compilador };
+G['monotype/unnecessary_tables'] = { titulo: 'Tablas que no hacen falta', que: 'Tablas privadas de otras herramientas y bitmaps incrustados; en fuentes CFF también gasp, cvt y kern.', pasos: (v) => `Mirá cuáles lista el mensaje. Si vienen de otra herramienta (FontForge, VTT), reexportá desde Glyphs. \`kern\` en un OTF viene del parámetro **Export kern Table**: sacalo de los exports OTF.`, nota: NOTA_MT };
+G['monotype/vertical_metrics_sane'] = { titulo: 'Métricas verticales que no cierran', que: 'Signos y ceros en typo, hhea y win; typoAscender − typoDescender de al menos un em; hhea igual a typo (con Use Typo Metrics activado) o a win; win cubriendo el punto más alto y el más bajo.', pasos: metricasVerticales, nota: 'El mensaje dice cuál de las condiciones falla.' };
+G['monotype/wrong_table_tags'] = { titulo: 'Etiquetas de tabla mal escritas o desconocidas', que: 'Una tabla cuya etiqueta está mal escrita (`Cmap`, `cvt_`) no la lee nadie.', pasos: (v) => `Glyphs no las produce: vienen de otra herramienta o de un archivo dañado. ${reexportar(v)}` };
+
+// ======================= Google Fonts: la fuente
+G['googlefonts/STAT/axisregistry'] = {
+  titulo: 'Los nombres de STAT difieren del registro de ejes de Google Fonts',
+  que: 'Cada nombre y valor de STAT tiene que ser uno del registro: en wght, Thin 100, ExtraLight 200, Light 300, Regular 400, Medium 500, SemiBold 600, Bold 700, ExtraBold 800, Black 900.',
+  pasos: (v) => `1. Nombrá las instancias con las palabras del registro y ponelas en los valores del registro (**Axis Location**, o las coordenadas si la fuente no tiene): SemiBold en 600, no "Semibold" ni "Demi" en 620.
+2. ${statGlyphs(v)}
+3. Para los demás ejes (wdth, opsz, slnt…) los nombres y valores están en el registro enlazado en el texto de abajo.`,
+  nota: 'Google rehace la tabla STAT de las familias que publica con su propia herramienta (gftools), así que en la práctica lo que cuenta son los nombres de las instancias.',
+};
+G['googlefonts/STAT/compulsory_axis_values'] = { titulo: 'Faltan valores en STAT', que: 'STAT tiene que listar los valores del registro que caen dentro de cada eje: un eje wght de 100 a 900 necesita los nueve pesos.', pasos: (v) => `Glyphs escribe un valor de STAT por cada export. Agregá los exports que faltan en ${P(v).exports} (todos los pesos entre los dos extremos) y dejalos activos en la fuente variable.`, nota: NOTA_GF };
+G['googlefonts/STAT/opsz_not_elided'] = { titulo: 'Tamaño óptico marcado como elidible', que: 'Los nombres del eje opsz tienen que mostrarse siempre: ninguno puede ser elidible.', pasos: (v) => `${P(v).exports}: sacá **Elidable STAT Axis Value Name** = \`opsz\` del export que lo tenga.`, nota: NOTA_GF };
+G['googlefonts/axisregistry/fvar_axis_defaults'] = { titulo: 'El valor por defecto de un eje no tiene nombre en el registro', que: 'El lugar donde arranca la fuente variable tiene que ser un valor con nombre de cada eje (wght 400 Regular, wdth 100 Normal…).', pasos: (v) => `${P(v).font} > ${P(v).params} > **Variable Font Origin**: elegí un master que esté en valores con nombre (el Regular). Si ese master tiene coordenadas raras, dale un **Axis Location** con el valor del registro.`, nota: NOTA_GF };
+G['googlefonts/axisregistry/fvar_axis_ranges'] = { titulo: 'Rango de un eje fuera del registro', que: 'Cada eje tiene que quedar dentro de los límites que le da el registro de Google Fonts (wght 1–1000, wdth 25–200…).', pasos: (v) => `Revisá el **Axis Location** de los masters en los dos extremos del eje (${P(v).masters} > ${P(v).params}): esos son los límites que quedan escritos en la fuente.`, nota: NOTA_GF };
+G['googlefonts/canonical_filename'] = { titulo: 'Nombre de archivo', que: 'Fuentes estáticas: `Family-Style.ttf` (`Nunito-BoldItalic.ttf`). Fuentes variables: los ejes entre corchetes, en orden alfabético (`Roboto[wdth,wght].ttf`, `Family-Italic[wght].ttf`).', pasos: (v) => `${P(v).exports} > cada export > ${P(v).params} > **fileName**, sin la extensión: \`Family-BoldItalic\`. En el Variable Font Setting: \`Family[wght]\` o \`Family-Italic[wght]\`. Sin espacios.`, nota: NOTA_GF };
+G['googlefonts/cjk_vertical_metrics'] = { titulo: 'Métricas verticales CJK', que: 'Las familias CJK tienen su propio esquema en Google Fonts: typoAscender 0,88 em, typoDescender −0,12 em, typoLineGap 0, hhea igual a win y Use Typo Metrics apagado.', pasos: (v) => `Solo para fuentes CJK. Poné los parámetros en ${P(v).masters} > ${P(v).params}, iguales en todos los masters, siguiendo la especificación enlazada en el texto de abajo.`, nota: NOTA_GF };
+G['googlefonts/cjk_vertical_metrics_regressions'] = { titulo: 'Cambiaron las métricas verticales CJK', que: 'Compara las métricas verticales con las de la misma familia que ya está en Google Fonts.', pasos: (v) => `Solo para familias CJK que ya están publicadas. Dejá los valores publicados en ${P(v).masters} > ${P(v).params}.`, nota: NOTA_GF };
+G['googlefonts/color_fonts'] = { titulo: 'Tablas de fuentes de color', que: 'Una fuente estática COLRv1 necesita también una tabla SVG (Safari y las apps de Adobe no leen COLRv1). Una fuente COLRv0 no debe llevarla.', pasos: (v) => `${P(v).exports} > el export > ${P(v).params}: **Export COLR Table** y **Export SVG Table** deciden qué tablas salen; **Color Layers to COLR** y **Color Layers to SVG** deciden con qué se arman. Google arma el par con la herramienta que nombra el texto de abajo.`, nota: NOTA_GF };
+G['googlefonts/family/italics_have_roman_counterparts'] = { titulo: 'Itálica sin su romana', que: 'Todo estilo itálico necesita la romana del mismo peso en la familia (una Bold Italic sin Bold falla).', pasos: (v) => `${P(v).exports}: agregá el export romano que falta, o sacá la itálica que no tiene pareja.`, nota: NOTA_GF };
+G['googlefonts/family/tnum_horizontal_metrics'] = { titulo: 'Cifras tabulares con anchos distintos en la familia', que: 'Los glifos tabulares tienen que tener el mismo ancho en Regular, Italic, Bold y Bold Italic.', pasos: (v) => `1. Elegí un ancho (el mensaje da el más común).
+2. Seleccioná los glifos tabulares (\`.tf\`, \`.tosf\`) y escribí ese ancho en ${P(v).paletaInfo}.
+3. Usá el mismo número en todos los masters y en el archivo itálico.` };
+G['googlefonts/family_name_compliance'] = { titulo: 'Nombre de la familia contra la guía de Google Fonts', que: 'Sin CamelCase ("FamilyName"), sin abreviaturas, sin iniciales de la fundidora, y solo letras, dígitos y espacios.', pasos: (v) => `${P(v).font} > ${P(v).familyName}: escribí el nombre con espacios entre las palabras y sin abreviaturas. El texto de abajo dice cómo pedir una excepción.`, nota: NOTA_GF };
+G['googlefonts/font_copyright'] = { titulo: 'Formato del aviso de copyright', que: 'El copyright tiene que seguir el patrón de Google Fonts: `Copyright 2026 The Family Project Authors (https://github.com/user/repository)`.', pasos: (v) => `${P(v).font} > ${P(v).props} > **Copyrights**: escribilo exactamente con ese patrón (año, "The … Project Authors" y la dirección del repositorio entre paréntesis), en una sola línea.`, nota: NOTA_GF };
+G['googlefonts/font_names'] = {
+  titulo: 'Nombres contra las reglas de Google Fonts',
+  que: 'Revisa nameID 1, 2, 4, 6, 16 y 17 contra el esquema de nombres de Google Fonts. El mensaje muestra una tabla con el valor actual y el esperado de cada uno.',
+  pasos: (v) => `1. Compará las dos columnas de la tabla del mensaje: el arreglo está en las filas donde difieren.
+2. Usá solo los nombres de estilo que Google Fonts admite: Thin, ExtraLight, Light, Regular, Medium, SemiBold, Bold, ExtraBold, Black, y lo mismo con Italic. Escritos así: \`SemiBold\`, no "Semi Bold" ni "Demi".
+3. ${nombresExport(v)}
+4. En una fuente variable los nombres son los del export que está en el origen (**Variable Font Origin**), y el nombre de la familia no debe llevar "VF" ni "Variable".`,
+  nota: 'La mayoría de las fallas vienen de un nombre escrito a mano en una propiedad: sacarlo y dejar que Glyphs arme los nombres a partir de Family Name + Style Name + Style Linking suele alcanzar. ' + NOTA_GF,
+};
+G['googlefonts/fstype'] = { titulo: 'El embedding (fsType) no es Installable', que: 'Google Fonts pide OS/2.fsType = 0, Installable embedding: sin restricciones.', pasos: (v) => fsTypeGlyphs(v, '**Installable embedding** (ninguna casilla marcada)'), nota: NOTA_GF };
+G['googlefonts/fvar_instances'] = {
+  titulo: 'Instancias de la fuente variable',
+  que: 'Google Fonts quiere en la fuente variable solo las instancias de peso: de Thin a Black (más Italic en el archivo itálico), en 100–900, con todos los demás ejes en su valor por defecto.',
+  pasos: (v) => `1. ${P(v).exports}: dejá activos en la fuente variable solo los exports con nombre de peso. Los exports de otros ejes (Condensed, Display…) no tienen que entrar en la fuente variable.
+2. Nombralos como lo hace Google Fonts (\`ExtraLight\`, \`SemiBold\`, \`ExtraBold Italic\`) y poné cada uno en su valor: 100, 200 … 900 en el eje de peso (**Axis Location** si las coordenadas son otras).
+3. Reexportá. El mensaje muestra una tabla con lo que encontró y lo que espera.`,
+  nota: NOTA_GF,
+};
+G['googlefonts/gasp'] = { titulo: 'Tabla gasp', que: 'Las fuentes TrueType tienen que tener una tabla gasp con un solo rango para todos los tamaños (hasta 65535) y todas las banderas activadas.', pasos: (v) => `Glyphs escribe la tabla gasp cuando el TTF sale con hinting: exportá con **Autohint** (ttfautohint) y sale con ese único rango. Los rangos también se pueden poner en ${P(v).font} > ${P(v).params} > **GASP Table**. Para fuentes sin hinting, Google agrega la tabla después de exportar, con su propia herramienta (gftools).`, nota: 'No corresponde a OTF. ' + NOTA_GF };
+G['googlefonts/glyph_coverage'] = { titulo: 'Falta el set mínimo de caracteres de Google Fonts', que: 'Google Fonts pide al menos los caracteres de su set "GF Latin Core". El mensaje lista los que faltan.', pasos: (v) => `1. Copiá los nombres de la lista.
+2. ${P(v).addGlyphs}: pegalos y hacé clic en **Generate**.
+3. Dibujalos; los compuestos los arma Glyphs.
+4. Reexportá.`, nota: NOTA_GF };
+G['googlefonts/glyphsets/shape_languages'] = {
+  titulo: 'Idiomas que no se componen bien',
+  que: 'Para los idiomas que la fuente parece cubrir, arma palabras de prueba y verifica que los acentos se peguen, que no falte nada y que estén las formas locales.',
+  pasos: (v) => `El mensaje nombra el idioma y lo que falló:
+- **Una marca que no se pega**: el glifo base o la marca no tiene ancla. Seleccionalos y usá ${P(v).anchors}; después ${P(v).features} > **Update** para que se rehaga el feature de marcas.
+- **Un carácter que falta**: ${P(v).addGlyphs}.
+- **Una forma local** (Ș Ț del rumano, IJ del neerlandés, punt volat del catalán…): agregá el glifo (\`.loclXXX\` donde corresponda) y actualizá los features, así Glyphs escribe \`locl\`.`,
+  nota: 'Informa muchos idiomas a la vez; los que están fuera del alcance de la fuente se pueden dejar. ' + NOTA_GF,
+};
+G['googlefonts/has_ttfautohint_params'] = { titulo: 'Ajustes de ttfautohint no guardados en la fuente', que: 'Un TTF con hinting de ttfautohint tiene que guardar en su cadena de versión los ajustes con los que se le hizo el hinting, para poder repetirlo.', pasos: (v) => `${P(v).exports} > el export > ${P(v).params} > **TTFAutohint options**: sacá \`--no-info\` (en la hoja de opciones, la casilla que deja afuera la info de ttfautohint). Reexportá.`, nota: NOTA_GF };
+G['googlefonts/meta/script_lang_tags'] = { titulo: 'Sin etiquetas de escritura e idioma (tabla meta)', que: 'La tabla meta dice para qué escrituras e idiomas se diseñó la fuente (dlng) y cuáles soporta (slng).', pasos: (v) => `${P(v).font} > ${P(v).params} > **meta Table**: agregá una entrada \`dlng\` y una \`slng\` con las etiquetas, separadas por comas (\`Latn\` para una fuente latina; \`Latn, Cyrl\` si también tiene cirílico).`, nota: 'Es un WARN. ' + NOTA_GF };
+G['googlefonts/name/description_max_length'] = { titulo: 'Descripción de más de 200 caracteres', que: 'La descripción (nameID 10) no debe pasar de 200 caracteres.', pasos: (v) => `${P(v).font} > ${P(v).props} > **Descriptions**: acortala. Si el texto en realidad es un copyright o una licencia, pasalo a su propia propiedad.`, nota: NOTA_GF };
+G['googlefonts/name/familyname_first_char'] = { titulo: 'El nombre de la familia empieza con un dígito', que: 'Los programas de Windows muchas veces no listan las familias cuyo nombre empieza con un número.', pasos: (v) => `${P(v).font} > ${P(v).familyName}: empezalo con una letra ("Seven Sans", no "7 Sans").` };
+G['googlefonts/name/illegal_particles'] = { titulo: '"VF" o un número de versión en el nombre de la familia', que: 'El nombre de la familia no debe llevar "VF" ni una versión ("v2", "V1.0").', pasos: (v) => `${P(v).font} > ${P(v).familyName}, y el nombre de la familia del Variable Font Setting en ${P(v).exports}: sacá la partícula. La fuente variable usa el mismo nombre de familia que las estáticas.`, nota: 'Las fundidoras que venden fuentes estáticas y variables juntas sí agregan "VF" o "Variable", para poder instalar las dos a la vez. ' + NOTA_GF };
+G['googlefonts/name/license'] = { titulo: 'Texto de la licencia (nameID 13)', que: 'La descripción de la licencia tiene que ser la frase estándar de la licencia que acompaña a la familia (OFL, Apache o UFL).', pasos: (v) => `${P(v).font} > ${P(v).props} > **Licenses**. Para la OFL: \`This Font Software is licensed under the SIL Open Font License, Version 1.1. This license is available with a FAQ at: https://openfontlicense.org\``, nota: NOTA_GF };
+G['googlefonts/name/license_url'] = { titulo: 'URL de la licencia (nameID 14)', que: 'La URL de la licencia tiene que ser la que va con el texto de licencia del nameID 13.', pasos: (v) => `${P(v).font} > ${P(v).props} > **License URL**. Para la OFL: \`https://openfontlicense.org\``, nota: NOTA_GF };
+G['googlefonts/name/line_breaks'] = { titulo: 'Saltos de línea en la tabla name', que: 'Ninguna entrada de la tabla name puede tener saltos de línea.', pasos: (v) => `${P(v).font} > ${P(v).props}: mirá la propiedad que nombra el mensaje (por lo general **Copyrights**, **Licenses** o **Descriptions**) y dejá el texto en una sola línea.`, nota: NOTA_GF };
+G['googlefonts/name/mandatory_entries'] = { titulo: 'Faltan entradas obligatorias del name', que: 'Pide nombre de familia, nombre de estilo, nombre completo, diseñador y nombre PostScript; y los nombres tipográficos de familia y de estilo (nameID 16/17) en los estilos que no son Regular, Italic, Bold ni Bold Italic.', pasos: (v) => `${nombresExport(v)}
+
+El diseñador está en ${P(v).font} > ${P(v).props} > **Designers**.` };
+G['googlefonts/name/rfn'] = { titulo: '"Reserved Font Name" en la tabla name', que: 'Google Fonts no acepta la cláusula Reserved Font Name de la OFL.', pasos: (v) => `${P(v).font} > ${P(v).props}: sacá la frase "with Reserved Font Name …" de **Copyrights** (y de **Licenses**, si está ahí).`, nota: NOTA_GF };
+G['googlefonts/name/version_format'] = { titulo: 'Formato de la versión', que: 'La cadena de versión tiene que ser "Version X.Y", con un número de 1.000 o más.', pasos: (v) => `Poné la versión ${P(v).version}: 1.000 o más. Si hay un parámetro **versionString**, tiene que empezar con \`Version %d.%03d\`.`, nota: NOTA_GF };
+G['googlefonts/no_oblique_bit'] = { titulo: 'Bit Oblique activado', que: 'Google Fonts no quiere el bit OBLIQUE de OS/2.fsSelection: los estilos inclinados se tratan como itálicas.', pasos: (v) => `Nombrá el estilo **Italic** (no "Oblique") y marcalo como Italic en ${P(v).styleLinking}. Si el bit viene de una herramienta usada después de exportar, reexportá desde Glyphs.`, nota: NOTA_GF };
+G['googlefonts/old_ttfautohint'] = { titulo: 'Hinting hecho con un ttfautohint viejo', que: 'Compara la versión de ttfautohint escrita en la fuente con la última.', pasos: (v) => `Glyphs trae su propio ttfautohint: actualizá ${P(v).nombre}. Para usar uno más nuevo que el de la app, **TTFAutohint binary path** en ${P(v).exports} > ${P(v).params}.`, nota: 'Es informativo.' };
+G['googlefonts/parametric_axes_hidden'] = { titulo: 'Los ejes paramétricos están visibles', que: 'Los ejes paramétricos (XOPQ, YOPQ, XTRA, YTAS, YTDE, YTFI, YTLC, YTUC, XTFI) no son para el usuario final: tienen que estar ocultos.', pasos: (v) => `${P(v).font} > **Axes**: marcá **Hidden** en cada uno de esos ejes. Reexportá.` };
+G['googlefonts/render_own_name'] = { titulo: 'La fuente no puede escribir su propio nombre', que: 'La Regular tiene que tener los glifos para componer el nombre de su propia familia.', pasos: (v) => `Agregá los caracteres que faltan (${P(v).addGlyphs}), o cambiá el nombre de la familia. Pasa en fuentes con solo mayúsculas, o con un nombre que tiene un dígito o un acento que la fuente no tiene.` };
+G['googlefonts/separator_glyphs'] = { titulo: 'Faltan los separadores de línea y de párrafo', que: 'U+2028 (separador de línea) y U+2029 (separador de párrafo) tienen que estar en la fuente, o algunos programas muestran un cuadrado vacío.', pasos: (v) => `${P(v).addGlyphs}: \`uni2028\` y \`uni2029\`. Dejalos vacíos.`, nota: NOTA_GF };
+G['googlefonts/tofu'] = { titulo: 'Faltan caracteres en los textos de muestra', que: 'Para cada idioma que Google Fonts considera soportado, la fuente tiene que componer el texto de muestra de ese idioma sin cuadrados vacíos.', pasos: (v) => `El mensaje lista los caracteres. Agregalos con ${P(v).addGlyphs}; si el idioma está fuera del alcance de la fuente, el arreglo está en la lista de idiomas de METADATA.pb.`, nota: NOTA_GF };
+G['googlefonts/unitsperem'] = { titulo: 'Unidades por em para Google Fonts', que: 'Google Fonts prefiere 1000 (también 2000 o 2048). Por encima de 4000 los archivos crecen sin motivo.', pasos: (v) => `${P(v).font} > **Units per Em**. Si lo cambiás con la opción de escalar, se escala todo el dibujo.`, nota: NOTA_GF };
+G['googlefonts/use_typo_metrics'] = { titulo: 'Use Typo Metrics está apagado', que: 'Todas las fuentes tienen que tener activado el bit 7 de OS/2.fsSelection, para que cada programa tome el interlineado de los valores typo.', pasos: (v) => `${P(v).font} > ${P(v).params}: agregá **Use Typo Metrics** y dejalo activado. Revisá que ningún export lo apague.
+
+${metricasVerticales(v)}`, nota: 'No corresponde a fuentes CJK.' };
+G['googlefonts/varfont/has_HVAR'] = { titulo: 'Fuente variable sin HVAR', que: 'Sin la tabla HVAR, los programas tienen que calcular los anchos de cada glifo en cada tamaño, y eso es lento.', pasos: compilador };
+G['googlefonts/varfont/slnt_needs_italic'] = { titulo: 'Eje de inclinación sin archivo itálico', que: 'Google Docs, Sheets y Slides no usan el eje slnt para obtener la itálica: la familia necesita además un archivo Italic aparte.', pasos: (v) => `Exportá la itálica como su propia fuente variable: un segundo Variable Font Setting en ${P(v).exports} (o un segundo archivo .glyphs) fijo en el extremo inclinado del eje, con el nombre Italic.`, nota: NOTA_GF };
+G['googlefonts/vendor_id'] = { titulo: 'Vendor ID', que: 'OS/2.achVendID tiene que ser el ID de cuatro caracteres de la fundidora, registrado en Microsoft; no vacío y no el valor por defecto de una herramienta (UKWN, PfEd…).', pasos: (v) => `${P(v).font} > ${P(v).params} > **vendorID**: tus cuatro caracteres. El texto de abajo enlaza la lista y el formulario para registrar uno.`, nota: 'Es un WARN.' };
+G['googlefonts/version_bump'] = { titulo: 'La versión no subió', que: 'La versión tiene que ser mayor que la de la misma familia en Google Fonts.', pasos: (v) => `Subí la versión ${P(v).version}.`, nota: 'Solo corresponde a familias que ya están en Google Fonts.' };
+G['googlefonts/vertical_metrics'] = { titulo: 'Métricas verticales contra el esquema de Google Fonts', que: 'Line gaps en 0, typo igual a hhea, y hhea ascender + descender entre el 120 % y el 200 % del em.', pasos: metricasGF, nota: NOTA_GF };
+G['googlefonts/vertical_metrics_regressions'] = { titulo: 'Las métricas verticales cambiaron desde la versión publicada', que: 'Compara las métricas verticales con la Regular de la misma familia en Google Fonts: el interlineado no debe cambiar para quienes ya la usan.', pasos: (v) => `Dejá los valores publicados de \`typoAscender\`, \`typoDescender\`, \`hheaAscender\`, \`hheaDescender\`, \`winAscent\` y \`winDescent\` en ${P(v).masters} > ${P(v).params}. El mensaje da los números.`, nota: 'Solo corresponde a familias que ya están en Google Fonts.' };
+G['googlefonts/weightclass'] = { titulo: 'usWeightClass no coincide con el nombre del peso (Google Fonts)', que: 'Thin 100, ExtraLight 200, Light 300, Regular 400, Medium 500, SemiBold 600, Bold 700, ExtraBold 800, Black 900. En OTF estáticos, Thin tiene que ser 250 y ExtraLight 275; en TTF estáticos se aceptan los dos.', pasos: pesoGlyphs, nota: 'Por debajo de 250, las fuentes OTF estáticas pueden verse borrosas en programas viejos de Windows. El texto original menciona un parámetro `weightClass`: es de Glyphs 2 y ya no existe en Glyphs 3 ni 4.' };
+
+// ======================= Google Fonts: archivos del repositorio (no la fuente)
+G['googlefonts/article/images'] = { titulo: 'Imágenes del artículo', que: 'Tamaño y resolución de las imágenes del artículo, y que el artículo tenga texto y al menos una imagen.', pasos: (v) => repoGF('ARTICLE.en_us.html', 'Hacé las imágenes más livianas o más chicas, como pide el mensaje.'), nota: NOTA_GF };
+G['googlefonts/description/eof_linebreak'] = { titulo: 'Descripción: sin salto de línea al final', que: 'DESCRIPTION.en_us.html tiene que terminar con un salto de línea.', pasos: (v) => repoGF('DESCRIPTION.en_us.html', 'Abrilo en un editor de texto y agregá una línea vacía al final.'), nota: NOTA_GF };
+G['googlefonts/description/git_url'] = { titulo: 'Descripción: sin enlace al repositorio', que: 'La descripción tiene que enlazar al repositorio donde están las fuentes de la tipografía.', pasos: (v) => repoGF('DESCRIPTION.en_us.html', 'Agregá un enlace al repositorio (GitHub o similar).'), nota: NOTA_GF };
+G['googlefonts/description/has_article'] = { titulo: 'Descripción y artículo', que: 'Una familia tiene una descripción o un artículo, no los dos (salvo las fuentes Noto).', pasos: (v) => `Este chequeo no mira la fuente: mira la carpeta de la familia del repositorio google/fonts. No hay nada que cambiar en Glyphs.
+
+Dejá solo uno de los dos archivos: \`DESCRIPTION.en_us.html\` o \`ARTICLE.en_us.html\`.`, nota: NOTA_GF };
+G['googlefonts/description/has_unsupported_elements'] = { titulo: 'Descripción: HTML no soportado', que: 'El sitio de Google Fonts no muestra algunos elementos HTML.', pasos: (v) => repoGF('DESCRIPTION.en_us.html', 'Sacá los elementos que lista el mensaje.'), nota: NOTA_GF };
+G['googlefonts/description/min_length'] = { titulo: 'Descripción demasiado corta', que: 'La descripción tiene que tener más de 200 bytes.', pasos: (v) => repoGF('DESCRIPTION.en_us.html', 'Escribí unas frases sobre la familia.'), nota: NOTA_GF };
+G['googlefonts/description/no_free_word'] = { titulo: 'Descripción: la palabra "free"', que: 'Toda fuente de Google es gratuita, así que la descripción no debe decirlo.', pasos: (v) => repoGF('DESCRIPTION.en_us.html', 'Sacá la palabra.'), nota: NOTA_GF };
+G['googlefonts/description/urls'] = { titulo: 'Descripción: enlaces con http(s)', que: 'El texto visible de un enlace no debe empezar con http:// ni https://.', pasos: (v) => repoGF('DESCRIPTION.en_us.html', 'Dejá el prefijo en la dirección del enlace y sacalo de su texto visible.'), nota: NOTA_GF };
+G['googlefonts/description/valid_html'] = { titulo: 'Descripción: HTML roto', que: 'La descripción tiene que ser un fragmento de HTML bien formado.', pasos: (v) => repoGF('DESCRIPTION.en_us.html', 'Corregí las etiquetas que señala el mensaje.'), nota: NOTA_GF };
+G['googlefonts/family/file_size'] = { titulo: 'La familia es demasiado grande', que: 'Google Fonts rechaza las familias cuyos archivos suman más de 25 MB.', pasos: (v) => `Aliviá los archivos (mirá \`file_size\`), o entregá la fuente variable sin las estáticas.`, nota: NOTA_GF };
+G['googlefonts/family/has_license'] = { titulo: 'Sin archivo de licencia', que: 'La carpeta de la familia tiene que tener un OFL.txt o un LICENSE.txt.', pasos: (v) => repoGF('OFL.txt', 'Agregá el archivo de licencia a la carpeta.'), nota: NOTA_GF };
+G['googlefonts/license/OFL_body_text'] = { titulo: 'Texto de la OFL modificado', que: 'El cuerpo de OFL.txt tiene que ser el texto original de la licencia, completo.', pasos: (v) => repoGF('OFL.txt', 'Copiá el texto de nuevo desde openfontlicense.org y dejá solo tu línea de copyright arriba.'), nota: NOTA_GF };
+G['googlefonts/license/OFL_copyright'] = { titulo: 'OFL: primera línea', que: 'La primera línea de OFL.txt tiene que ser el copyright, con el patrón de Google Fonts: `Copyright 2026 The Family Project Authors (https://github.com/user/repository)`.', pasos: (v) => repoGF('OFL.txt', 'Escribí la primera línea con ese patrón. Tiene que ser el mismo texto que el copyright de la fuente (mirá `googlefonts/font_copyright`).'), nota: NOTA_GF };
+G['googlefonts/metadata/axes'] = { titulo: 'METADATA: ejes', que: 'Los ejes listados en METADATA.pb tienen que estar registrados y dentro de los límites del registro de ejes.', pasos: (v) => repoGF('METADATA.pb', 'Corregí las entradas de `axes` para que coincidan con la fuente. Si la que está fuera de rango es la fuente, mirá `googlefonts/axisregistry/fvar_axis_ranges`.'), nota: NOTA_GF };
+G['googlefonts/metadata/can_render_samples'] = { titulo: 'METADATA: textos de muestra que no se pueden componer', que: 'La fuente tiene que tener los caracteres de los textos de muestra declarados en METADATA.pb.', pasos: (v) => `Agregá los caracteres que faltan con ${P(v).addGlyphs}, o sacá ese idioma de METADATA.pb.`, nota: NOTA_GF };
+G['googlefonts/metadata/category'] = { titulo: 'METADATA: categoría', que: 'La categoría tiene que ser MONOSPACE, SANS_SERIF, SERIF, DISPLAY o HANDWRITING.', pasos: (v) => repoGF('METADATA.pb', 'Corregí el campo `category`.'), nota: NOTA_GF };
+G['googlefonts/metadata/consistent_repo_urls'] = { titulo: 'METADATA: dos direcciones de repositorio distintas', que: 'La dirección del copyright y la de `repository_url` tienen que ser la misma.', pasos: (v) => repoGF('METADATA.pb', 'Hacé que las dos direcciones coincidan (y el copyright de la fuente con ellas).'), nota: NOTA_GF };
+G['googlefonts/metadata/consistent_with_fonts'] = { titulo: 'METADATA no coincide con las fuentes', que: 'Los nombres de archivo, de estilo, completos y PostScript de METADATA.pb tienen que ser los de los archivos de fuente.', pasos: (v) => repoGF('METADATA.pb', 'Generalo de nuevo a partir de las fuentes finales (Google lo hace con gftools), o corregí los campos que nombra el mensaje.'), nota: NOTA_GF };
+G['googlefonts/metadata/copyright'] = { titulo: 'METADATA: el copyright difiere entre fuentes', que: 'El campo copyright tiene que ser el mismo para todas las fuentes de la familia.', pasos: (v) => repoGF('METADATA.pb', 'Usá el mismo copyright en todas las entradas de `fonts`; tiene que ser el de los archivos de fuente.'), nota: NOTA_GF };
+G['googlefonts/metadata/escaped_strings'] = { titulo: 'METADATA: caracteres escapados', que: 'Los nombres con acentos tienen que escribirse tal cual ("Julián"), no con códigos ("Juli\\303\\241n").', pasos: (v) => repoGF('METADATA.pb', 'Escribí el texto con sus caracteres reales.'), nota: NOTA_GF };
+G['googlefonts/metadata/family_directory_name'] = { titulo: 'Nombre de la carpeta', que: 'La carpeta de la familia es su nombre en minúsculas y sin espacios ("Family Sans" → `familysans`).', pasos: (v) => repoGF('METADATA.pb', 'Renombrá la carpeta.'), nota: NOTA_GF };
+G['googlefonts/metadata/familyname'] = { titulo: 'METADATA: el nombre de la familia difiere entre fuentes', que: 'El nombre de la familia tiene que ser el mismo en todas las entradas de `fonts`.', pasos: (v) => repoGF('METADATA.pb', 'Usá el mismo nombre en todas las entradas.'), nota: NOTA_GF };
+G['googlefonts/metadata/has_regular'] = { titulo: 'METADATA: sin Regular', que: 'Google Fonts espera que toda familia tenga un estilo Regular.', pasos: (v) => `Si la familia no tiene Regular, agregá el export en ${P(v).exports} (peso 400) y generá METADATA.pb de nuevo.`, nota: NOTA_GF };
+G['googlefonts/metadata/license'] = { titulo: 'METADATA: licencia', que: 'El campo license tiene que ser OFL, APACHE2 o UFL, y coincidir con el archivo de licencia de la carpeta.', pasos: (v) => repoGF('METADATA.pb', 'Corregí el campo `license` (OFL.txt → "OFL").'), nota: NOTA_GF };
+G['googlefonts/metadata/primary_script'] = { titulo: 'METADATA: escritura principal', que: 'Adivina la escritura principal de la fuente contando sus glifos y la compara con METADATA.pb.', pasos: (v) => repoGF('METADATA.pb', 'Poné `primary_script` si la fuente no es latina. Es una suposición: leelo con cuidado.'), nota: NOTA_GF };
+G['googlefonts/metadata/regular_is_400'] = { titulo: 'METADATA: la Regular no es 400', que: 'La Regular tiene que tener peso 400.', pasos: (v) => `En la fuente: ${P(v).exports} > Regular > **Weight Class** = 400. Después generá METADATA.pb de nuevo.`, nota: NOTA_GF };
+G['googlefonts/metadata/reserved_font_name'] = { titulo: 'METADATA: "Reserved Font Name"', que: 'El copyright de METADATA.pb no debe llevar la cláusula Reserved Font Name.', pasos: (v) => repoGF('METADATA.pb', 'Sacá la cláusula ahí y en la fuente (mirá `googlefonts/name/rfn`).'), nota: NOTA_GF };
+G['googlefonts/metadata/subsets_correct'] = { titulo: 'METADATA: subsets', que: 'Los subsets tienen que ser los que la fuente realmente cubre, en orden alfabético, siempre con `menu` y `latin`.', pasos: (v) => repoGF('METADATA.pb', 'Corregí la lista de `subsets` como dice el mensaje.'), nota: NOTA_GF };
+G['googlefonts/metadata/unreachable_subsetting'] = { titulo: 'Caracteres fuera de todos los subsets', que: 'Google Fonts sirve la fuente cortada en subsets. Un carácter que no está en ninguno de los declarados nunca le llega al usuario.', pasos: (v) => `En la mayoría de los casos es informativo. Si los caracteres importan, agregá su subset a METADATA.pb; si son sobrantes, sacales el valor Unicode o sacá el glifo en ${P(v).glyphInfo}.`, nota: NOTA_GF };
+G['googlefonts/metadata/valid_nameid25'] = { titulo: 'Fuente variable itálica: nameID 25', que: 'En una fuente variable itálica, el Variations PostScript Name Prefix (nameID 25) tiene que terminar en "Italic", para que InDesign no la confunda con la romana.', pasos: (v) => `${P(v).exports} > el Variable Font Setting > ${P(v).props}: agregá **Variable PostScript Name Prefix** con el nombre de la familia y "Italic", sin espacios: \`FamilyItalic\`.`, nota: NOTA_GF };
+G['googlefonts/metadata/valid_primary_script_language'] = { titulo: 'METADATA: escritura o idioma no válidos', que: '`primary_script` tiene que ser un código de escritura ("Latn", "Arab") y `primary_language` un idioma de la lista de Google Fonts ("en_Latn").', pasos: (v) => repoGF('METADATA.pb', 'Corregí los dos campos.'), nota: NOTA_GF };
+G['googlefonts/metadata/validate'] = { titulo: 'METADATA no se puede leer', que: 'METADATA.pb está mal formado.', pasos: (v) => repoGF('METADATA.pb', 'Corregí la línea que señala el mensaje, o generá el archivo de nuevo.'), nota: NOTA_GF };
+G['googlefonts/metadata/weightclass'] = { titulo: 'METADATA: pesos', que: 'El peso de cada entrada tiene que ser el usWeightClass de su fuente. Para una fuente variable: 400 si el eje lo incluye, o el valor más cercano.', pasos: (v) => repoGF('METADATA.pb', 'Corregí los campos `weight`. Si la equivocada es la fuente, mirá `googlefonts/weightclass`.'), nota: NOTA_GF };
+G['googlefonts/repo/ascii_filenames'] = { titulo: 'Nombres de archivo con caracteres no ASCII', que: 'Todos los archivos de la carpeta tienen que tener un nombre con caracteres ASCII simples.', pasos: (v) => `Renombrá los archivos sin acentos ni símbolos. Para las fuentes: **fileName** en ${P(v).exports} > ${P(v).params}.`, nota: NOTA_GF };
+G['googlefonts/repo/dirname_matches_nameid_1'] = { titulo: 'El nombre de la carpeta difiere del nombre de la familia', que: 'La carpeta tiene que llamarse como el nombre de la familia de la Regular (nameID 1), en minúsculas y sin espacios ni guiones.', pasos: (v) => `Este chequeo no mira la fuente: mira la carpeta de la familia del repositorio google/fonts. No hay nada que cambiar en Glyphs.
+
+Renombrá la carpeta.`, nota: NOTA_GF };
+G['googlefonts/repo/vf_has_static_fonts'] = { titulo: 'Carpeta de fuentes estáticas', que: 'Junto a una fuente variable, una carpeta `static/` solo se acepta si esas fuentes tienen hinting a mano.', pasos: (v) => `Este chequeo no mira la fuente: mira la carpeta de la familia del repositorio google/fonts. No hay nada que cambiar en Glyphs.
+
+Sacá la carpeta \`static/\` si las fuentes estáticas no tienen hinting a mano.`, nota: NOTA_GF };
+
 // ---------------------------------------------------------------- problemas del motor
 export const PROBLEMAS_MOTOR = {
   'opentype/family/unique_names': {
